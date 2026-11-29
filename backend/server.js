@@ -21,6 +21,8 @@ const path = require("path");
 const express = require("express");
 const db = require("./database/connection");
 const registerAssetRoutes = require("./routes/assetRoutes");
+const registerAuthRoutes = require("./routes/authRoutes");
+const sessionService = require("./services/sessionService");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -126,6 +128,11 @@ app.get("/health", function (req, res) {
  */
 registerAssetRoutes(app);
 
+/**
+ * Registration, login, logout and /me.
+ */
+registerAuthRoutes(app);
+
 // ---------------------------------------------------------------------------
 // ERROR HANDLING
 // ---------------------------------------------------------------------------
@@ -178,6 +185,17 @@ db.testConnection(function (err) {
     console.error("         Is WAMP running? Has 'npm run db:setup' been run?");
   } else {
     console.log("MySQL connected (database: " + process.env.DB_NAME + ")");
+
+    // Housekeeping: clear out sessions that expired while the server was off.
+    // They are already ignored by findUserBySession, but without this they
+    // would pile up in the table forever.
+    sessionService.cleanupExpiredSessions(function (err, deleted) {
+      if (err) {
+        console.warn("Could not clear expired sessions: " + err.message);
+      } else if (deleted > 0) {
+        console.log("Cleared " + deleted + " expired session(s)");
+      }
+    });
   }
 
   app.listen(PORT, function () {
