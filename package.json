@@ -1,15 +1,18 @@
 {
   "name": "price-tracker",
   "version": "1.0.0",
-  "description": "",
+  "description": "Crypto price tracker with background alert monitoring and Telegram notifications",
   "main": "backend/server.js",
   "scripts": {
-    "start": "node backend/server.js"
+    "start": "node --env-file=.env backend/server.js",
+    "dev": "node --watch --env-file=.env backend/server.js",
+    "db:setup": "node --env-file=.env backend/database/setup.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "express": "^4.19.2"
+    "express": "^4.19.2",
+    "mysql2": "^3.11.0"
   }
 }

@@ -1,2 +1,15 @@
+# Installed packages. Anyone can recreate these with "npm install",
+# so there is no reason to store thousands of files in Git.
 node_modules/
 
+# Secrets. This file holds the database password and the Telegram bot token.
+# It must NEVER be committed. Share ".env.example" with teammates instead.
+.env
+
+# Local database files, in case anyone experiments with SQLite.
+*.db
+*.sqlite
+
+# Editor / OS clutter
+.DS_Store
+Thumbs.db
