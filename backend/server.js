@@ -1,242 +1,184 @@
-/**
- * SERVER -- the entry point of the whole backend.
- *
- * This file does four things and nothing else:
- *   1. Creates the Express application
- *   2. Switches on the middleware every request passes through
- *   3. Registers the routes
- *   4. Starts listening for requests
- *
- * It deliberately contains NO business logic. When a route needs to do real
- * work, that work lives in a controller file and this file just points at it.
- * The payoff: anyone can open server.js and see the entire shape of the
- * backend on one screen.
- *
- * Start it with:   npm run dev
- *
- * Depends on: express, ./database/connection
- */
+// ===========================================================================
+// SERVER -- the starting point of the backend.
+//
+// Start it with:   npm run dev
+//
+// API:
+//   GET    /api/assets                        all coins with their latest price
+//   GET    /api/assets/:symbol                one coin
+//   GET    /api/assets/:symbol/chart?range=1D chart data (1D, 1W, 1M, 1Y)
+//
+//   GET    /api/alerts                        all alerts
+//   POST   /api/alerts                        create an alert
+//   DELETE /api/alerts/:id                    delete an alert
+// ===========================================================================
 
 const path = require("path");
 const express = require("express");
-const db = require("./database/connection");
-const registerAssetRoutes = require("./routes/assetRoutes");
-const registerAuthRoutes = require("./routes/authRoutes");
-const registerAlertRoutes = require("./routes/alertRoutes");
-const registerWatchlistRoutes = require("./routes/watchlistRoutes");
-const sessionService = require("./services/sessionService");
-const priceWorker = require("./workers/priceMonitorWorker");
+const db = require("./db");
+const binance = require("./binance");
+const priceChecker = require("./priceChecker");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 
-// ---------------------------------------------------------------------------
-// MIDDLEWARE
-//
-// Middleware is any function that runs on a request BEFORE it reaches the
-// route handler. Each one gets a chance to inspect or modify the request.
-// ---------------------------------------------------------------------------
-
-/**
- * Reads a JSON request body and puts it on req.body.
- *
- * The course notes used body-parser with urlencodedParser, which handles data
- * from a normal HTML <form> submission. We need the JSON version instead,
- * because our frontend is a dynamic dashboard: its JavaScript sends data
- * without reloading the page, and JSON is how it does that.
- *
- * express.json() is body-parser -- it was moved inside Express itself, so
- * there is nothing extra to install.
- */
+// Reads JSON sent by the browser and puts it on req.body.
 app.use(express.json());
 
-/**
- * Serves the frontend files.
- *
- * Instead of hosting the frontend separately, Express hands out the HTML, CSS
- * and JS from the frontend folder. One server, one address, one deployment.
- *
- * This also sidesteps a problem called CORS: browsers block a page on one
- * address from calling an API on a different address. Because our pages and
- * our API both come from localhost:3000, that restriction never applies.
- */
+// Serves the HTML, CSS and JS files in the frontend folder.
 app.use(express.static(path.join(__dirname, "..", "frontend")));
 
-/**
- * Logs every incoming request.
- *
- * Invaluable while building: when something does not work, this tells you
- * instantly whether the request even reached the server.
- *
- * "next" is how a middleware says "I am done, carry on to the next thing".
- * Forgetting to call it is the classic middleware bug -- the request just
- * hangs forever with no error.
- */
-app.use(function (req, res, next) {
-  console.log(new Date().toISOString() + "  " + req.method + " " + req.url);
-  next();
+
+// ---------------------------------------------------------------------------
+// ASSETS (coins)
+// ---------------------------------------------------------------------------
+
+app.get("/api/assets", function (req, res) {
+  db.query("SELECT * FROM assets ORDER BY asset_id", function (err, rows) {
+    if (err) {
+      return res.status(500).json({ error: "Database error" });
+    }
+    res.json(rows);
+  });
 });
 
-// ---------------------------------------------------------------------------
-// ROUTES
-// ---------------------------------------------------------------------------
+app.get("/api/assets/:symbol", function (req, res) {
+  const symbol = req.params.symbol.toUpperCase();
 
-/**
- * GET /health
- *
- * Reports whether the server is alive and whether it can reach MySQL.
- *
- * Auth:    not required
- * Returns: 200 { status:"ok",    database:"connected" }
- *          503 { status:"error", database:"disconnected" }
- *
- * Note that the failure response deliberately says nothing about WHY. The
- * real MySQL error goes to our console, not to the caller: a driver error
- * message typically contains the database host, port, username and schema
- * name, and /health needs no login to read. Telling an anonymous visitor
- * exactly how our database is configured would hand them a map.
- *
- * This is the first thing to open when anything seems wrong, and later it is
- * how we will check that the background price worker is still running.
- *
- * 503 means "Service Unavailable" -- the server is up but a thing it depends
- * on is not. Using the right status code matters: monitoring tools and the
- * frontend both decide what to do based on the number, not the message.
- */
-app.get("/health", function (req, res) {
-  db.testConnection(function (err) {
+  db.query("SELECT * FROM assets WHERE symbol = ?", [symbol], function (err, rows) {
     if (err) {
-      console.error("Health check failed: " + err.message);
-      return res.status(503).json({
-        status: "error",
-        database: "disconnected",
-      });
+      return res.status(500).json({ error: "Database error" });
     }
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Coin not found: " + symbol });
+    }
+    res.json(rows[0]);
+  });
+});
 
-    res.json({
-      status: "ok",
-      database: "connected",
-      uptimeSeconds: Math.floor(process.uptime()),
-      time: new Date().toISOString(),
+app.get("/api/assets/:symbol/chart", function (req, res) {
+  const symbol = req.params.symbol.toUpperCase();
+  const range = (req.query.range || "1D").toUpperCase();
 
-      // The project plan requires that the background worker "remains
-      // running" but gave no way to tell whether it has. This is that way:
-      // if lastFetchAt stops advancing, the loop has died, and it is
-      // visible from a browser instead of having to be guessed at.
-      worker: priceWorker.getStatus(),
-    });
+  if (!binance.CHART_RANGES[range]) {
+    return res.status(400).json({ error: "range must be 1D, 1W, 1M or 1Y" });
+  }
+
+  binance.getChart(symbol, range, function (err, candles) {
+    if (err) {
+      return res.status(502).json({ error: "Could not load chart from Binance" });
+    }
+    res.json(candles);
+  });
+});
+
+
+// ---------------------------------------------------------------------------
+// ALERTS
+// ---------------------------------------------------------------------------
+
+app.get("/api/alerts", function (req, res) {
+  const sql =
+    "SELECT alerts.*, assets.symbol, assets.name, assets.last_price " +
+    "FROM alerts JOIN assets ON assets.asset_id = alerts.asset_id " +
+    "ORDER BY alerts.created_at DESC";
+
+  db.query(sql, function (err, rows) {
+    if (err) {
+      return res.status(500).json({ error: "Database error" });
+    }
+    res.json(rows);
   });
 });
 
 /**
- * Everything under /api/assets -- the coin list, prices and chart data.
- *
- * The routes themselves live in routes/assetRoutes.js. Keeping them out of
- * this file means server.js stays a one-screen summary of the backend
- * instead of growing into a list of every endpoint in the project.
+ * Create an alert. The browser sends JSON like:
+ *   { "symbol": "BTCUSDT", "direction": "ABOVE", "targetPrice": 60000 }
  */
-registerAssetRoutes(app);
+app.post("/api/alerts", function (req, res) {
+  const symbol = String(req.body.symbol || "").toUpperCase();
+  const direction = String(req.body.direction || "").toUpperCase();
+  const targetPrice = Number(req.body.targetPrice);
 
-/**
- * Registration, login, logout and /me.
- */
-registerAuthRoutes(app);
+  // Check the input before touching the database.
+  if (direction !== "ABOVE" && direction !== "BELOW") {
+    return res.status(400).json({ error: "direction must be ABOVE or BELOW" });
+  }
+  if (!(targetPrice > 0)) {
+    return res.status(400).json({ error: "targetPrice must be a number greater than 0" });
+  }
 
-/**
- * Creating and managing price alerts. Every route here requires a login.
- */
-registerAlertRoutes(app);
+  db.query("SELECT * FROM assets WHERE symbol = ?", [symbol], function (err, rows) {
+    if (err) {
+      return res.status(500).json({ error: "Database error" });
+    }
+    if (rows.length === 0) {
+      return res.status(404).json({ error: "Coin not found: " + symbol });
+    }
 
-/**
- * Pinning coins to the dashboard. Also login-only.
- */
-registerWatchlistRoutes(app);
+    const asset = rows[0];
+    const currentPrice = Number(asset.last_price);
 
-// ---------------------------------------------------------------------------
-// ERROR HANDLING
-// ---------------------------------------------------------------------------
-
-/**
- * Catches any URL that matched none of the routes above.
- *
- * Order matters in Express: it tries route handlers top to bottom and stops
- * at the first match. Because this one has no path, it matches everything --
- * so it MUST stay below the real routes or it would swallow them all.
- */
-app.use(function (req, res) {
-  res.status(404).json({ error: "Not found: " + req.method + " " + req.url });
-});
-
-/**
- * The safety net. Express recognises this as the error handler because it
- * takes FOUR arguments (err first) instead of three.
- *
- * WHY THIS EXISTS AT ALL
- * The course notes use "if (err) throw err". In a short script that is
- * perfect -- it stops the program and shows you the problem. In a long-running
- * server it is dangerous: a thrown error inside a callback crashes the entire
- * Node process, which would take the price-monitoring worker down with it.
- * One bad request from one user would stop monitoring for everybody.
- *
- * So: log the real error for us, send a short message to the user, stay alive.
- */
-app.use(function (err, req, res, next) {
-  console.error("Unhandled error on " + req.method + " " + req.url);
-  console.error(err);
-  res.status(500).json({ error: "Internal server error" });
-});
-
-// ---------------------------------------------------------------------------
-// STARTUP
-// ---------------------------------------------------------------------------
-
-/**
- * We test the database BEFORE listening, so that a wrong password or a
- * stopped WAMP is reported immediately, in plain language, instead of
- * surfacing later as a mysterious failure in some unrelated feature.
- *
- * Note that we start the server either way. A database problem should not
- * stop you from reaching /health -- that is exactly when you need it most.
- */
-db.testConnection(function (err) {
-  if (err) {
-    console.error("WARNING: cannot reach MySQL -- " + err.message);
-    console.error("         Is WAMP running? Has 'npm run db:setup' been run?");
-  } else {
-    console.log("MySQL connected (database: " + process.env.DB_NAME + ")");
-
-    // Housekeeping: clear out sessions that expired while the server was off.
-    // They are already ignored by findUserBySession, but without this they
-    // would pile up in the table forever.
-    sessionService.cleanupExpiredSessions(function (err, deleted) {
-      if (err) {
-        console.warn("Could not clear expired sessions: " + err.message);
-      } else if (deleted > 0) {
-        console.log("Cleared " + deleted + " expired session(s)");
+    // If the price is already past the target, the alert would fire straight
+    // away, which is not useful -- so tell the user instead.
+    if (asset.last_price !== null) {
+      if (direction === "ABOVE" && currentPrice >= targetPrice) {
+        return res.status(400).json({
+          error: "The price is already above " + targetPrice + " (it is " + currentPrice + " now)",
+        });
       }
-    });
+      if (direction === "BELOW" && currentPrice <= targetPrice) {
+        return res.status(400).json({
+          error: "The price is already below " + targetPrice + " (it is " + currentPrice + " now)",
+        });
+      }
+    }
+
+    db.query(
+      "INSERT INTO alerts (asset_id, direction, target_price) VALUES (?, ?, ?)",
+      [asset.asset_id, direction, targetPrice],
+      function (err, result) {
+        if (err) {
+          return res.status(500).json({ error: "Database error" });
+        }
+
+        console.log(
+          "New alert #" + result.insertId + ": " + asset.name + " " + direction +
+          " $" + priceChecker.formatPrice(targetPrice)
+        );
+        res.status(201).json({ message: "Alert created", alertId: result.insertId });
+      }
+    );
+  });
+});
+
+app.delete("/api/alerts/:id", function (req, res) {
+  db.query("DELETE FROM alerts WHERE alert_id = ?", [req.params.id], function (err, result) {
+    if (err) {
+      return res.status(500).json({ error: "Database error" });
+    }
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: "Alert not found" });
+    }
+    console.log("Alert #" + req.params.id + " deleted");
+    res.json({ message: "Alert deleted" });
+  });
+});
+
+
+// ---------------------------------------------------------------------------
+// START
+// ---------------------------------------------------------------------------
+
+db.query("SELECT 1", function (err) {
+  if (err) {
+    console.log("Cannot connect to MySQL: " + err.message);
+    console.log("Is WAMP running? Did you run 'npm run db:setup'?");
+    return;
   }
 
   app.listen(PORT, function () {
     console.log("Server running at http://localhost:" + PORT);
-    console.log("Health check:     http://localhost:" + PORT + "/health");
-
-    /**
-     * Start the background price worker.
-     *
-     * It runs inside this same Node process, not as a separate program. That
-     * is deliberate: one process means one database pool, one set of logs,
-     * one thing to deploy, and no chance of two programs fighting over the
-     * same rows.
-     *
-     * It is "background" in the sense that matters -- it keeps working with
-     * no browser open and no request arriving. Closing the page stops
-     * nothing, which is the requirement the whole project rests on.
-     *
-     * Only started once the server is listening, so a failure to bind the
-     * port does not leave a worker running against a server that never came
-     * up.
-     */
-    priceWorker.start();
+    priceChecker.start();
   });
 });
