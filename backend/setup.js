@@ -1,0 +1,33 @@
+// ===========================================================================
+// DATABASE SETUP
+//
+// Creates the database, the tables and the 10 coins by running schema.sql.
+// Run it with:   npm run db:setup
+// ===========================================================================
+
+const fs = require("fs");
+const path = require("path");
+const mysql = require("mysql2");
+
+const sql = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
+
+// No "database" option here, because the database may not exist yet --
+// schema.sql creates it.
+// multipleStatements lets us run the whole file in one go.
+const connection = mysql.createConnection({
+  host: process.env.DB_HOST,
+  port: Number(process.env.DB_PORT),
+  user: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  multipleStatements: true,
+});
+
+connection.query(sql, function (err) {
+  if (err) {
+    console.log("Setup failed: " + err.message);
+    console.log("Is MySQL (WAMP) running?");
+  } else {
+    console.log("Database ready! Tables created and 10 coins added.");
+  }
+  connection.end();
+});
