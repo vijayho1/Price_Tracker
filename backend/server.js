@@ -20,6 +20,7 @@
 const path = require("path");
 const express = require("express");
 const db = require("./database/connection");
+const registerAssetRoutes = require("./routes/assetRoutes");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -82,7 +83,13 @@ app.use(function (req, res, next) {
  *
  * Auth:    not required
  * Returns: 200 { status:"ok",    database:"connected" }
- *          503 { status:"error", database:"disconnected", message }
+ *          503 { status:"error", database:"disconnected" }
+ *
+ * Note that the failure response deliberately says nothing about WHY. The
+ * real MySQL error goes to our console, not to the caller: a driver error
+ * message typically contains the database host, port, username and schema
+ * name, and /health needs no login to read. Telling an anonymous visitor
+ * exactly how our database is configured would hand them a map.
  *
  * This is the first thing to open when anything seems wrong, and later it is
  * how we will check that the background price worker is still running.
@@ -98,7 +105,6 @@ app.get("/health", function (req, res) {
       return res.status(503).json({
         status: "error",
         database: "disconnected",
-        message: err.message,
       });
     }
 
@@ -110,6 +116,15 @@ app.get("/health", function (req, res) {
     });
   });
 });
+
+/**
+ * Everything under /api/assets -- the coin list, prices and chart data.
+ *
+ * The routes themselves live in routes/assetRoutes.js. Keeping them out of
+ * this file means server.js stays a one-screen summary of the backend
+ * instead of growing into a list of every endpoint in the project.
+ */
+registerAssetRoutes(app);
 
 // ---------------------------------------------------------------------------
 // ERROR HANDLING
