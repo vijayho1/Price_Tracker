@@ -41,6 +41,30 @@ const MAX_NAME_LENGTH = 100;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
+ * Only plain printable ASCII is accepted in an email address.
+ *
+ * This is a security rule, not a formatting preference.
+ *
+ * MySQL compares our email column with a collation that treats a number of
+ * different characters as equal. So two spellings that look distinct to
+ * JavaScript can resolve to the SAME user row in the database. Anywhere our
+ * code and the database disagree about whether two values are "the same",
+ * something can be slipped through the gap -- in our case, the rate limiter
+ * counts the spellings separately while the query resolves them together,
+ * giving an attacker a fresh allowance per spelling.
+ *
+ * Rather than try to reimplement MySQL's collation rules in JavaScript (a
+ * losing game), we refuse the input that creates the disagreement. The same
+ * rule is applied in rateLimit.js, so the limiter and the query can never
+ * disagree about which account is being addressed.
+ *
+ * We REJECT rather than silently strip the offending characters, because
+ * silently changing what somebody typed is how you end up with two parts of a
+ * system quietly disagreeing again.
+ */
+const ASCII_ONLY = /^[\x20-\x7e]*$/;
+
+/**
  * Validates the body of POST /api/auth/register.
  *
  * Returns 400 with a field-keyed object so the frontend can place each
@@ -67,6 +91,8 @@ function validateRegistration(req, res, next) {
     fields.email = "Email is required";
   } else if (email.length > MAX_EMAIL_LENGTH) {
     fields.email = "Email is too long";
+  } else if (!ASCII_ONLY.test(email)) {
+    fields.email = "Email may only contain standard English characters";
   } else if (!EMAIL_PATTERN.test(email)) {
     fields.email = "Enter a valid email address";
   }
@@ -111,6 +137,12 @@ function validateLogin(req, res, next) {
 
   if (email.length === 0) {
     fields.email = "Email is required";
+  } else if (!ASCII_ONLY.test(email)) {
+    // Enforced on login too, not just registration. If it were only checked
+    // at signup, a non-ASCII spelling could still be used at login to reach
+    // an existing account's row while being counted under a different
+    // rate-limit key -- which is the exact gap this rule closes.
+    fields.email = "Email may only contain standard English characters";
   }
   if (password.length === 0) {
     fields.password = "Password is required";

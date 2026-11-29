@@ -131,24 +131,50 @@ const cleanupTimer = setInterval(function () {
 cleanupTimer.unref();
 
 /**
+ * All non-ASCII input shares this one key.
+ *
+ * See canonicalEmail for why they are lumped together rather than counted
+ * separately.
+ */
+const NON_ASCII_KEY = "__non-ascii__";
+
+/**
  * Reduces an email to a single canonical form for use as a key.
  *
- * Lowercasing alone is not enough. Our email column uses a collation that
- * treats accented letters as equal to plain ones, so "admin@x.com" and
- * "admín@x.com" find the SAME database row while being different strings --
- * and therefore different keys. An attacker could cycle through accented
- * spellings and get a fresh allowance each time.
+ * Lowercasing alone is not enough, and neither is quietly stripping the parts
+ * that are not ASCII.
+ *
+ * The problem is that two different things decide what counts as "the same
+ * email": this function, and MySQL's collation when it runs the query. Our
+ * email column compares with utf8mb4_unicode_ci, which treats various
+ * characters as equal that a simple strip-and-lowercase does not. So an
+ * attacker can craft spellings that MySQL resolves to ONE user's row while
+ * this function produces SEVERAL different keys -- handing them a fresh
+ * allowance for every spelling they invent.
+ *
+ * Trying to reproduce MySQL's collation rules here would be a losing game.
+ * Instead we remove the disagreement entirely: anything that is not plain
+ * printable ASCII gets one shared key, and validateAuthInput rejects those
+ * requests outright, so they never reach the database to be resolved at all.
+ *
+ * (Email addresses with non-ASCII characters do technically exist. They are
+ * vanishingly rare, poorly supported by mail providers generally, and not
+ * worth a whole class of bypass to accommodate here.)
  */
 function canonicalEmail(raw) {
   if (typeof raw !== "string") {
     return "";
   }
-  return raw
-    .normalize("NFKD")               // split accented letters into letter + mark
-    .replace(/[̀-ͯ]/g, "") // drop the marks
-    .replace(/[^\x20-\x7e]/g, "")    // drop anything not printable ASCII
-    .trim()
-    .toLowerCase();
+
+  const trimmed = raw.trim();
+
+  // One shared bucket for everything non-ASCII, so variant spellings cannot
+  // each claim their own allowance.
+  if (/[^\x20-\x7e]/.test(trimmed)) {
+    return NON_ASCII_KEY;
+  }
+
+  return trimmed.toLowerCase();
 }
 
 /**
