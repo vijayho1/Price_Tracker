@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node --env-file=.env backend/server.js",
     "dev": "node --watch --env-file=.env backend/server.js",
-    "db:setup": "node --env-file=.env backend/database/setup.js"
+    "db:setup": "node --env-file=.env backend/database/setup.js",
+    "test": "node --test backend/"
   },
   "keywords": [],
   "author": "",

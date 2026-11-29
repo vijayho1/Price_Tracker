@@ -25,6 +25,7 @@ const registerAuthRoutes = require("./routes/authRoutes");
 const registerAlertRoutes = require("./routes/alertRoutes");
 const registerWatchlistRoutes = require("./routes/watchlistRoutes");
 const sessionService = require("./services/sessionService");
+const priceWorker = require("./workers/priceMonitorWorker");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -117,6 +118,12 @@ app.get("/health", function (req, res) {
       database: "connected",
       uptimeSeconds: Math.floor(process.uptime()),
       time: new Date().toISOString(),
+
+      // The project plan requires that the background worker "remains
+      // running" but gave no way to tell whether it has. This is that way:
+      // if lastFetchAt stops advancing, the loop has died, and it is
+      // visible from a browser instead of having to be guessed at.
+      worker: priceWorker.getStatus(),
     });
   });
 });
@@ -213,5 +220,23 @@ db.testConnection(function (err) {
   app.listen(PORT, function () {
     console.log("Server running at http://localhost:" + PORT);
     console.log("Health check:     http://localhost:" + PORT + "/health");
+
+    /**
+     * Start the background price worker.
+     *
+     * It runs inside this same Node process, not as a separate program. That
+     * is deliberate: one process means one database pool, one set of logs,
+     * one thing to deploy, and no chance of two programs fighting over the
+     * same rows.
+     *
+     * It is "background" in the sense that matters -- it keeps working with
+     * no browser open and no request arriving. Closing the page stops
+     * nothing, which is the requirement the whole project rests on.
+     *
+     * Only started once the server is listening, so a failure to bind the
+     * port does not leave a worker running against a server that never came
+     * up.
+     */
+    priceWorker.start();
   });
 });
