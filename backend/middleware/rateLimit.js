@@ -166,15 +166,32 @@ function canonicalEmail(raw) {
     return "";
   }
 
-  const trimmed = raw.trim();
+  /**
+   * ORDER MATTERS, AND GETTING IT WRONG REOPENS THE GAP.
+   *
+   * trim -> toLowerCase -> ASCII check, exactly as validateAuthInput does it.
+   *
+   * An earlier version checked for ASCII BEFORE lowercasing, which is a
+   * different question than the validator was asking. Some characters are
+   * non-ASCII but become ASCII when lowercased -- the Kelvin sign U+212A
+   * lowercases to a plain "k". That one character was enough: the validator
+   * (lowercasing first) saw a perfectly ordinary ASCII address and let it
+   * through to the database, while this function (checking first) filed it
+   * under the shared non-ASCII key -- so it never touched the real address's
+   * bucket at all.
+   *
+   * Same steps, same order, in both places. Anything less and the two can
+   * disagree again.
+   */
+  const normalised = raw.trim().toLowerCase();
 
-  // One shared bucket for everything non-ASCII, so variant spellings cannot
-  // each claim their own allowance.
-  if (/[^\x20-\x7e]/.test(trimmed)) {
+  // One shared bucket for everything still non-ASCII after that, so variant
+  // spellings cannot each claim their own allowance.
+  if (/[^\x20-\x7e]/.test(normalised)) {
     return NON_ASCII_KEY;
   }
 
-  return trimmed.toLowerCase();
+  return normalised;
 }
 
 /**
