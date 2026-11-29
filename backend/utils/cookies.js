@@ -80,10 +80,16 @@ function readSessionId(req) {
  *     our API and the browser would helpfully include the user's session,
  *     letting that page act as the logged-in user. That attack is called CSRF.
  *
- *   secure: false
- *     Normally this forces the cookie to travel only over HTTPS. We develop
- *     on plain http://localhost, where that flag would stop the cookie being
- *     set at all. THIS MUST BECOME TRUE BEFORE DEPLOYING.
+ *   secure: read from COOKIE_SECURE in .env
+ *     This forces the cookie to travel only over HTTPS, so it cannot be read
+ *     by anyone watching the network. We develop on plain http://localhost,
+ *     where that flag would stop the cookie being set at all -- so it is a
+ *     setting rather than a fixed value.
+ *
+ *     It deliberately is NOT a "TODO: turn this on before deploying" comment.
+ *     A comment can be forgotten at exactly the moment it matters. Reading it
+ *     from configuration means switching it on at deploy is changing one line
+ *     of .env, which is the same thing we already do for the database host.
  *
  *   maxAge
  *     How long the browser keeps it. We match the session's database expiry
@@ -97,7 +103,7 @@ function setSessionCookie(res, sessionId, maxAgeMs) {
   res.cookie(SESSION_COOKIE_NAME, sessionId, {
     httpOnly: true,
     sameSite: "lax",
-    secure: false, // TODO: set to true once the app is served over HTTPS
+    secure: process.env.COOKIE_SECURE === "true",
     maxAge: maxAgeMs,
     path: "/",
   });

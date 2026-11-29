@@ -44,6 +44,22 @@ function toUserResponse(row) {
  * Returns: 201 { user: { userId, name, email, createdAt } } + session cookie
  *          400 { error, fields } -- validation failed
  *          409 { error }         -- email already registered
+ *
+ * A NOTE ON THE 409, AND WHAT IT GIVES AWAY
+ *
+ * Replying "that email is already registered" confirms to anyone asking that
+ * the address has an account here. Strictly, that is account enumeration --
+ * the same leak the login endpoint goes to some trouble to avoid.
+ *
+ * Hiding it properly means replying "if that address can be used, check your
+ * email" and settling the rest by email. We have no email sending, and
+ * without it the honest message would be a lie: a real user who already has
+ * an account would be told to check an inbox that never receives anything,
+ * with no way to find out why they cannot sign in.
+ *
+ * So we accept the trade, as nearly every signup form does, and mitigate the
+ * part that actually matters: registerLimiter stops anyone testing addresses
+ * in bulk, which is the only way this leak becomes useful at scale.
  */
 function register(req, res) {
   const input = req.validated;

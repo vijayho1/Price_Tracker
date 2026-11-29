@@ -22,6 +22,8 @@ const express = require("express");
 const db = require("./database/connection");
 const registerAssetRoutes = require("./routes/assetRoutes");
 const registerAuthRoutes = require("./routes/authRoutes");
+const registerAlertRoutes = require("./routes/alertRoutes");
+const registerWatchlistRoutes = require("./routes/watchlistRoutes");
 const sessionService = require("./services/sessionService");
 
 const app = express();
@@ -132,6 +134,16 @@ registerAssetRoutes(app);
  * Registration, login, logout and /me.
  */
 registerAuthRoutes(app);
+
+/**
+ * Creating and managing price alerts. Every route here requires a login.
+ */
+registerAlertRoutes(app);
+
+/**
+ * Pinning coins to the dashboard. Also login-only.
+ */
+registerWatchlistRoutes(app);
 
 // ---------------------------------------------------------------------------
 // ERROR HANDLING

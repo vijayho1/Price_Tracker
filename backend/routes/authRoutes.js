@@ -20,13 +20,30 @@
 const authController = require("../controllers/authController");
 const validate = require("../middleware/validateAuthInput");
 const requireLogin = require("../middleware/requireLogin");
+const rateLimit = require("../middleware/rateLimit");
 
 /**
  * @param {object} app  the Express application
  */
 function registerAuthRoutes(app) {
-  app.post("/api/auth/register", validate.validateRegistration, authController.register);
-  app.post("/api/auth/login", validate.validateLogin, authController.login);
+  // Note the rate limiters sitting in front of register and login.
+  //
+  // scrypt makes each password guess slow for US, but costs an attacker
+  // nothing -- they just keep sending requests. The limiter is what actually
+  // makes guessing pointless: five wrong passwords and that address stops
+  // answering for fifteen minutes.
+  app.post(
+    "/api/auth/register",
+    rateLimit.registerLimiter,
+    validate.validateRegistration,
+    authController.register
+  );
+  app.post(
+    "/api/auth/login",
+    rateLimit.loginLimiter,
+    validate.validateLogin,
+    authController.login
+  );
   app.post("/api/auth/logout", authController.logout);
 
   // The only one that needs an existing login. requireLogin either attaches
