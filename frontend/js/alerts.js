@@ -179,44 +179,56 @@
     });
   }
 
-  function fetchAllData() {
+  // Gets a URL from our server and turns the reply into JSON.
+  // If the server answers with an error code, we throw an error so that the
+  // caller's try/catch handles it.
+  async function getJson(url) {
+    var response = await fetch(url);
+    if (!response.ok) {
+      throw new Error("Server returned " + response.status);
+    }
+    return response.json();
+  }
+
+  async function fetchAllData() {
     if (state.isFetching) {
       return;
     }
     state.isFetching = true;
 
-    Promise.all([
-      fetch("/api/assets").then(function (r) { return r.json(); }),
-      fetch("/api/alerts").then(function (r) { return r.json(); })
-    ])
-      .then(function (results) {
-        state.assets = results[0];
-        state.alerts = results[1];
+    try {
+      // Promise.all starts both requests at the same time, and "await"
+      // waits until BOTH have finished.
+      var results = await Promise.all([
+        getJson("/api/assets"),
+        getJson("/api/alerts")
+      ]);
+      state.assets = results[0];
+      state.alerts = results[1];
 
-        if (!state.selectedSymbol && state.assets.length > 0) {
-          selectAsset(state.assets[0].symbol);
-        } else {
-          renderCurrentPrice();
-        }
+      if (!state.selectedSymbol && state.assets.length > 0) {
+        selectAsset(state.assets[0].symbol);
+      } else {
+        renderCurrentPrice();
+      }
 
-        if (elements.dropdown.classList.contains("open")) {
-          var current = getSelectedAsset();
-          var label = current ? current.name + " (" + current.symbol + ")" : "";
-          var q = elements.searchInput.value === label ? "" : elements.searchInput.value;
-          renderDropdown(q);
-        }
+      if (elements.dropdown.classList.contains("open")) {
+        var current = getSelectedAsset();
+        var label = current ? current.name + " (" + current.symbol + ")" : "";
+        var q = elements.searchInput.value === label ? "" : elements.searchInput.value;
+        renderDropdown(q);
+      }
 
-        renderAlerts();
-      })
-      .catch(function () {
-        elements.priceUpdatedAt.textContent = "Server disconnected - retrying...";
-      })
-      .finally(function () {
-        state.isFetching = false;
-      });
+      renderAlerts();
+    } catch (err) {
+      elements.priceUpdatedAt.textContent = "Server disconnected - retrying...";
+    } finally {
+      // Always runs, so the next 1-second refresh is allowed to start.
+      state.isFetching = false;
+    }
   }
 
-  function createAlert() {
+  async function createAlert() {
     if (!state.selectedSymbol) {
       setStatus("Please select a symbol first.", "error");
       return;
@@ -228,46 +240,52 @@
     }
 
     elements.setAlertBtn.disabled = true;
-    fetch("/api/alerts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        symbol: state.selectedSymbol,
-        direction: state.direction,
-        targetPrice: targetPrice
-      })
-    })
-      .then(function (res) {
-        return res.json().then(function (data) {
-          return { ok: res.ok, data: data };
-        });
-      })
-      .then(function (result) {
-        if (!result.ok) {
-          setStatus(result.data.error || "Could not create alert.", "error");
-          return;
-        }
-        setStatus("Alert #" + result.data.alertId + " saved!", "success");
-        elements.targetInput.value = "";
-        elements.percentInput.value = "";
-        fetchAllData();
-      })
-      .catch(function () {
-        setStatus("Error saving alert.", "error");
-      })
-      .finally(function () {
-        elements.setAlertBtn.disabled = false;
+
+    try {
+      var response = await fetch("/api/alerts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          symbol: state.selectedSymbol,
+          direction: state.direction,
+          targetPrice: targetPrice
+        })
       });
+      var data = await response.json();
+
+      // response.ok is false for 400 / 404 / 500 -- the server's "data.error"
+      // explains why (for example "The price is already above ...").
+      if (!response.ok) {
+        setStatus(data.error || "Could not create alert.", "error");
+        return;
+      }
+
+      setStatus("Alert #" + data.alertId + " saved!", "success");
+      elements.targetInput.value = "";
+      elements.percentInput.value = "";
+      fetchAllData();
+    } catch (err) {
+      // Only reached if the server could not be contacted at all.
+      setStatus("Error saving alert.", "error");
+    } finally {
+      elements.setAlertBtn.disabled = false;
+    }
   }
 
-  function deleteAlert(alertId) {
-    fetch("/api/alerts/" + encodeURIComponent(alertId), { method: "DELETE" })
-      .then(function (res) {
-        if (res.ok) {
-          setStatus("Alert #" + alertId + " deleted.", "success");
-          fetchAllData();
-        }
-      });
+  async function deleteAlert(alertId) {
+    try {
+      var response = await fetch("/api/alerts/" + encodeURIComponent(alertId), { method: "DELETE" });
+
+      if (!response.ok) {
+        setStatus("Could not delete alert #" + alertId + ".", "error");
+        return;
+      }
+
+      setStatus("Alert #" + alertId + " deleted.", "success");
+      fetchAllData();
+    } catch (err) {
+      setStatus("Error deleting alert.", "error");
+    }
   }
 
   document.addEventListener("DOMContentLoaded", function () {

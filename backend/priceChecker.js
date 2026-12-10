@@ -19,92 +19,75 @@ const CHECK_EVERY_SECONDS = Number(process.env.CHECK_EVERY_SECONDS) || 5;
 // (for example, if Binance is slow to answer).
 let isChecking = false;
 
-function checkPrices() {
+async function checkPrices() {
   if (isChecking) {
     return;
   }
   isChecking = true;
 
-  binance.getAllPrices(function (err, prices) {
-    if (err) {
-      console.log("Could not get prices from Binance: " + err.message);
-      isChecking = false;
-      return;
-    }
-
-    savePrices(prices);
-    checkAlerts(prices);
-  });
+  try {
+    const prices = await binance.getAllPrices();  // step 1
+    await savePrices(prices);                     // step 2
+    await checkAlerts(prices);                    // step 3
+  } catch (err) {
+    // If ANY of the three steps throws an error, we land here.
+    // We print it and try again on the next tick -- the server keeps running.
+    console.log("Price check failed: " + err.message);
+  } finally {
+    // "finally" always runs, error or not, so the next check can start.
+    isChecking = false;
+  }
 }
 
 // Step 2: save the newest price of each of our coins.
-function savePrices(prices) {
-  db.query("SELECT symbol FROM assets", function (err, assets) {
-    if (err) {
-      console.log("Database error: " + err.message);
-      return;
-    }
+async function savePrices(prices) {
+  const [assets] = await db.query("SELECT symbol FROM assets");
 
-    assets.forEach(function (asset) {
-      const price = prices[asset.symbol];
-      if (price !== undefined) {
-        db.query(
-          "UPDATE assets SET last_price = ?, last_price_at = NOW() WHERE symbol = ?",
-          [price, asset.symbol]
-        );
-      }
-    });
-  });
+  for (const asset of assets) {
+    const price = prices[asset.symbol];
+    if (price !== undefined) {
+      await db.query(
+        "UPDATE assets SET last_price = ?, last_price_at = NOW() WHERE symbol = ?",
+        [price, asset.symbol]
+      );
+    }
+  }
 }
 
 // Step 3: check every active alert against the new prices.
-function checkAlerts(prices) {
-  const sql =
+async function checkAlerts(prices) {
+  const [alerts] = await db.query(
     "SELECT alerts.alert_id, alerts.direction, alerts.target_price, " +
     "       assets.symbol, assets.name " +
     "FROM alerts JOIN assets ON assets.asset_id = alerts.asset_id " +
-    "WHERE alerts.status = 'ACTIVE'";
+    "WHERE alerts.status = 'ACTIVE'"
+  );
 
-  db.query(sql, function (err, alerts) {
-    isChecking = false;
+  for (const alert of alerts) {
+    const price = prices[alert.symbol];
+    const target = Number(alert.target_price);
 
-    if (err) {
-      console.log("Database error: " + err.message);
-      return;
+    if (price === undefined) {
+      continue;
     }
 
-    alerts.forEach(function (alert) {
-      const price = prices[alert.symbol];
-      const target = Number(alert.target_price);
+    const wentAbove = alert.direction === "ABOVE" && price >= target;
+    const wentBelow = alert.direction === "BELOW" && price <= target;
 
-      if (price === undefined) {
-        return;
-      }
-
-      const wentAbove = alert.direction === "ABOVE" && price >= target;
-      const wentBelow = alert.direction === "BELOW" && price <= target;
-
-      if (wentAbove || wentBelow) {
-        triggerAlert(alert, price);
-      }
-    });
-  });
+    if (wentAbove || wentBelow) {
+      await triggerAlert(alert, price);
+    }
+  }
 }
 
 // Marks the alert as TRIGGERED so it only fires once, then prints it.
-function triggerAlert(alert, price) {
-  db.query(
+async function triggerAlert(alert, price) {
+  await db.query(
     "UPDATE alerts SET status = 'TRIGGERED', triggered_price = ?, triggered_at = NOW() " +
       "WHERE alert_id = ?",
-    [price, alert.alert_id],
-    function (err) {
-      if (err) {
-        console.log("Could not save triggered alert: " + err.message);
-        return;
-      }
-      printAlert(alert, price);
-    }
+    [price, alert.alert_id]
   );
+  printAlert(alert, price);
 }
 
 // Prints a big, easy-to-spot box in the terminal.

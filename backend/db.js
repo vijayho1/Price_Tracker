@@ -2,16 +2,21 @@
 // DATABASE CONNECTION
 //
 // Every file that needs MySQL does:   const db = require("./db");
-// and then:                           db.query(sql, values, callback)
+// and then, inside an async function:
+//
+//     const [rows] = await db.query(sql, values);
+//
+// db.query gives back a list of two things: [rows, columnInfo]. We only
+// need the rows, so "const [rows] = ..." takes just the first one.
 //
 // We use a "pool" instead of a single connection. A pool keeps a few
 // connections open and reconnects by itself if MySQL restarts.
 //
-// We use the "mysql2" package instead of "mysql", because the old "mysql"
-// package cannot log in to MySQL 8. The commands are the same.
+// We use "mysql2/promise" so that queries return Promises, which lets us use
+// async/await instead of callbacks.
 // ===========================================================================
 
-const mysql = require("mysql2");
+const mysql = require("mysql2/promise");
 
 const db = mysql.createPool({
   host: process.env.DB_HOST,

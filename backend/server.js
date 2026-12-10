@@ -11,6 +11,10 @@
 //   GET    /api/alerts                        all alerts
 //   POST   /api/alerts                        create an alert
 //   DELETE /api/alerts/:id                    delete an alert
+//
+// Every route is an "async" function, so it can "await" database queries.
+// Each one is wrapped in try/catch: if a query fails, we land in "catch",
+// print the real error in the terminal, and send a short error to the browser.
 // ===========================================================================
 
 const path = require("path");
@@ -33,30 +37,33 @@ app.use(express.static(path.join(__dirname, "..", "frontend")));
 // ASSETS (coins)
 // ---------------------------------------------------------------------------
 
-app.get("/api/assets", function (req, res) {
-  db.query("SELECT * FROM assets ORDER BY asset_id", function (err, rows) {
-    if (err) {
-      return res.status(500).json({ error: "Database error" });
-    }
+app.get("/api/assets", async function (req, res) {
+  try {
+    const [rows] = await db.query("SELECT * FROM assets ORDER BY asset_id");
     res.json(rows);
-  });
+  } catch (err) {
+    console.log("Database error: " + err.message);
+    res.status(500).json({ error: "Database error" });
+  }
 });
 
-app.get("/api/assets/:symbol", function (req, res) {
+app.get("/api/assets/:symbol", async function (req, res) {
   const symbol = req.params.symbol.toUpperCase();
 
-  db.query("SELECT * FROM assets WHERE symbol = ?", [symbol], function (err, rows) {
-    if (err) {
-      return res.status(500).json({ error: "Database error" });
-    }
+  try {
+    const [rows] = await db.query("SELECT * FROM assets WHERE symbol = ?", [symbol]);
+
     if (rows.length === 0) {
       return res.status(404).json({ error: "Coin not found: " + symbol });
     }
     res.json(rows[0]);
-  });
+  } catch (err) {
+    console.log("Database error: " + err.message);
+    res.status(500).json({ error: "Database error" });
+  }
 });
 
-app.get("/api/assets/:symbol/chart", function (req, res) {
+app.get("/api/assets/:symbol/chart", async function (req, res) {
   const symbol = req.params.symbol.toUpperCase();
   const range = (req.query.range || "1D").toUpperCase();
 
@@ -64,12 +71,13 @@ app.get("/api/assets/:symbol/chart", function (req, res) {
     return res.status(400).json({ error: "range must be 1D, 1W, 1M or 1Y" });
   }
 
-  binance.getChart(symbol, range, function (err, candles) {
-    if (err) {
-      return res.status(502).json({ error: "Could not load chart from Binance" });
-    }
+  try {
+    const candles = await binance.getChart(symbol, range);
     res.json(candles);
-  });
+  } catch (err) {
+    console.log("Chart error: " + err.message);
+    res.status(502).json({ error: "Could not load chart from Binance" });
+  }
 });
 
 
@@ -77,25 +85,25 @@ app.get("/api/assets/:symbol/chart", function (req, res) {
 // ALERTS
 // ---------------------------------------------------------------------------
 
-app.get("/api/alerts", function (req, res) {
-  const sql =
-    "SELECT alerts.*, assets.symbol, assets.name, assets.last_price " +
-    "FROM alerts JOIN assets ON assets.asset_id = alerts.asset_id " +
-    "ORDER BY alerts.created_at DESC";
-
-  db.query(sql, function (err, rows) {
-    if (err) {
-      return res.status(500).json({ error: "Database error" });
-    }
+app.get("/api/alerts", async function (req, res) {
+  try {
+    const [rows] = await db.query(
+      "SELECT alerts.*, assets.symbol, assets.name, assets.last_price " +
+      "FROM alerts JOIN assets ON assets.asset_id = alerts.asset_id " +
+      "ORDER BY alerts.created_at DESC"
+    );
     res.json(rows);
-  });
+  } catch (err) {
+    console.log("Database error: " + err.message);
+    res.status(500).json({ error: "Database error" });
+  }
 });
 
 /**
  * Create an alert. The browser sends JSON like:
  *   { "symbol": "BTCUSDT", "direction": "ABOVE", "targetPrice": 60000 }
  */
-app.post("/api/alerts", function (req, res) {
+app.post("/api/alerts", async function (req, res) {
   const symbol = String(req.body.symbol || "").toUpperCase();
   const direction = String(req.body.direction || "").toUpperCase();
   const targetPrice = Number(req.body.targetPrice);
@@ -108,10 +116,9 @@ app.post("/api/alerts", function (req, res) {
     return res.status(400).json({ error: "targetPrice must be a number greater than 0" });
   }
 
-  db.query("SELECT * FROM assets WHERE symbol = ?", [symbol], function (err, rows) {
-    if (err) {
-      return res.status(500).json({ error: "Database error" });
-    }
+  try {
+    const [rows] = await db.query("SELECT * FROM assets WHERE symbol = ?", [symbol]);
+
     if (rows.length === 0) {
       return res.status(404).json({ error: "Coin not found: " + symbol });
     }
@@ -134,35 +141,35 @@ app.post("/api/alerts", function (req, res) {
       }
     }
 
-    db.query(
+    const [result] = await db.query(
       "INSERT INTO alerts (asset_id, direction, target_price) VALUES (?, ?, ?)",
-      [asset.asset_id, direction, targetPrice],
-      function (err, result) {
-        if (err) {
-          return res.status(500).json({ error: "Database error" });
-        }
-
-        console.log(
-          "New alert #" + result.insertId + ": " + asset.name + " " + direction +
-          " $" + priceChecker.formatPrice(targetPrice)
-        );
-        res.status(201).json({ message: "Alert created", alertId: result.insertId });
-      }
+      [asset.asset_id, direction, targetPrice]
     );
-  });
+
+    console.log(
+      "New alert #" + result.insertId + ": " + asset.name + " " + direction +
+      " $" + priceChecker.formatPrice(targetPrice)
+    );
+    res.status(201).json({ message: "Alert created", alertId: result.insertId });
+  } catch (err) {
+    console.log("Database error: " + err.message);
+    res.status(500).json({ error: "Database error" });
+  }
 });
 
-app.delete("/api/alerts/:id", function (req, res) {
-  db.query("DELETE FROM alerts WHERE alert_id = ?", [req.params.id], function (err, result) {
-    if (err) {
-      return res.status(500).json({ error: "Database error" });
-    }
+app.delete("/api/alerts/:id", async function (req, res) {
+  try {
+    const [result] = await db.query("DELETE FROM alerts WHERE alert_id = ?", [req.params.id]);
+
     if (result.affectedRows === 0) {
       return res.status(404).json({ error: "Alert not found" });
     }
     console.log("Alert #" + req.params.id + " deleted");
     res.json({ message: "Alert deleted" });
-  });
+  } catch (err) {
+    console.log("Database error: " + err.message);
+    res.status(500).json({ error: "Database error" });
+  }
 });
 
 
@@ -170,15 +177,20 @@ app.delete("/api/alerts/:id", function (req, res) {
 // START
 // ---------------------------------------------------------------------------
 
-db.query("SELECT 1", function (err) {
-  if (err) {
+async function startServer() {
+  try {
+    // Make sure MySQL is reachable before starting.
+    await db.query("SELECT 1");
+  } catch (err) {
     console.log("Cannot connect to MySQL: " + err.message);
     console.log("Is WAMP running? Did you run 'npm run db:setup'?");
-    return;
+    process.exit(1);
   }
 
   app.listen(PORT, function () {
     console.log("Server running at http://localhost:" + PORT);
     priceChecker.start();
   });
-});
+}
+
+startServer();

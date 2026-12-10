@@ -3,6 +3,11 @@
 //
 // Gets crypto prices from Binance's free public API. No API key needed.
 // Uses fetch(), which is built into Node 18 and newer.
+//
+// These functions are "async", so they return a Promise. Whoever calls them
+// uses "await" to get the result, and try/catch to handle errors.
+// If something goes wrong here, we "throw" an error and let the caller
+// decide what to do about it.
 // ===========================================================================
 
 const BINANCE_URL = "https://api.binance.com";
@@ -10,33 +15,34 @@ const BINANCE_URL = "https://api.binance.com";
 /**
  * Gets the current price of every coin on Binance.
  *
- * Calls back with an object like:
+ * Returns an object like:
  *   { BTCUSDT: 60123.45, ETHUSDT: 3012.10, ... }
  */
-function getAllPrices(callback) {
-  fetch(BINANCE_URL + "/api/v3/ticker/price")
-    .then(function (response) {
-      return response.json();
-    })
-    .then(function (rows) {
-      // Binance sends a list: [{ symbol: "BTCUSDT", price: "60123.45" }, ...]
-      // We turn it into an object so we can look prices up by symbol.
-      const prices = {};
-      rows.forEach(function (row) {
-        prices[row.symbol] = Number(row.price);
-      });
-      callback(null, prices);
-    })
-    .catch(function (err) {
-      callback(err);
-    });
+async function getAllPrices() {
+  const response = await fetch(BINANCE_URL + "/api/v3/ticker/price");
+
+  // fetch() only fails by itself if there is no internet. If Binance answers
+  // with an error code (like 429 "too many requests"), we must check it.
+  if (!response.ok) {
+    throw new Error("Binance returned HTTP " + response.status);
+  }
+
+  // Binance sends a list: [{ symbol: "BTCUSDT", price: "60123.45" }, ...]
+  // We turn it into an object so we can look prices up by symbol.
+  const rows = await response.json();
+
+  const prices = {};
+  for (const row of rows) {
+    prices[row.symbol] = Number(row.price);
+  }
+  return prices;
 }
 
 /**
  * Gets past prices for drawing a chart.
  *
  * range is one of "1D", "1W", "1M", "1Y".
- * Calls back with a list like: [{ time, open, high, low, close }, ...]
+ * Returns a list like: [{ time, open, high, low, close }, ...]
  */
 const CHART_RANGES = {
   "1D": { interval: "15m", limit: 96 },  // 96 x 15 minutes = 1 day
@@ -45,32 +51,29 @@ const CHART_RANGES = {
   "1Y": { interval: "1d", limit: 365 },  // 365 days
 };
 
-function getChart(symbol, range, callback) {
+async function getChart(symbol, range) {
   const settings = CHART_RANGES[range];
 
   const url = BINANCE_URL + "/api/v3/klines?symbol=" + symbol +
     "&interval=" + settings.interval + "&limit=" + settings.limit;
 
-  fetch(url)
-    .then(function (response) {
-      return response.json();
-    })
-    .then(function (rows) {
-      // Each row from Binance is a list: [openTime, open, high, low, close, ...]
-      const candles = rows.map(function (row) {
-        return {
-          time: Math.floor(row[0] / 1000), // milliseconds -> seconds
-          open: Number(row[1]),
-          high: Number(row[2]),
-          low: Number(row[3]),
-          close: Number(row[4]),
-        };
-      });
-      callback(null, candles);
-    })
-    .catch(function (err) {
-      callback(err);
-    });
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error("Binance returned HTTP " + response.status);
+  }
+
+  const rows = await response.json();
+
+  // Each row from Binance is a list: [openTime, open, high, low, close, ...]
+  return rows.map(function (row) {
+    return {
+      time: Math.floor(row[0] / 1000), // milliseconds -> seconds
+      open: Number(row[1]),
+      high: Number(row[2]),
+      low: Number(row[3]),
+      close: Number(row[4]),
+    };
+  });
 }
 
 module.exports = {
