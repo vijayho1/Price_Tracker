@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Set Alerts</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Roboto+Slab:wght@700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/set-alert.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="menu-icon" aria-label="Menu">
+      <span></span>
+      <span></span>
+      <span></span>
+    </div>
+
+    <nav class="nav-links">
+      <a href="index.html">HOME</a>
+      <a href="set-alert.html" class="active">SET ALERTS</a>
+      <a href="#about" data-info="about">ABOUT</a>
+      <a href="#blogs" data-info="blogs">BLOGS</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="content-grid">
+      <div class="left-panel">
+        <div class="search-wrap">
+          <label class="search-box" for="symbol-search">
+            <svg
+              class="search-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <line x1="16.5" y1="16.5" x2="21" y2="21" />
+            </svg>
+            <input type="text" id="symbol-search" placeholder="Search Symbol" autocomplete="off" />
+          </label>
+          <div class="symbol-dropdown" id="symbol-dropdown"></div>
+        </div>
+
+        <div class="pill-grid">
+          <button type="button" class="pill-control pill-btn active" id="btn-above" data-direction="ABOVE">
+            ABOVE
+          </button>
+          <button type="button" class="pill-control pill-btn" id="btn-below" data-direction="BELOW">
+            BELOW
+          </button>
+          <input
+            type="number"
+            step="any"
+            min="0"
+            id="target-price-input"
+            class="pill-control pill-input"
+            placeholder="Target Price ($)"
+            aria-label="Target Price"
+          />
+          <input
+            type="number"
+            step="any"
+            id="percent-offset-input"
+            class="pill-control pill-input"
+            placeholder="% Move (opt)"
+            aria-label="Percent Offset"
+          />
+        </div>
+      </div>
+
+      <div class="right-panel">
+        <h2 class="price-heading">Current Price</h2>
+        <div class="price-table-head">
+          <span>SYMBOL</span>
+          <span>PRICE</span>
+        </div>
+        <div class="price-table-row">
+          <div>
+            <span class="selected-symbol-name" id="selected-symbol-name">Loading...</span>
+            <span class="selected-symbol-code" id="selected-symbol-code"></span>
+          </div>
+          <div class="selected-price-value" id="selected-price-value">--</div>
+        </div>
+        <p class="price-updated-at" id="price-updated-at">Fetching every 1s...</p>
+      </div>
+    </section>
+
+    <div class="action-row">
+      <button type="button" class="set-alert-btn" id="set-alert-btn">Set Alert</button>
+      <p class="form-status" id="form-status"></p>
+    </div>
+
+    <section class="alerts-section">
+      <h3>Saved Alerts (<span id="alerts-count">0</span>)</h3>
+      <table class="alerts-table">
+        <thead>
+          <tr>
+            <th>Coin</th>
+            <th>Condition</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="alerts-list">
+          <tr>
+            <td colspan="4">No alerts yet.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <img src="piggy.png" alt="" class="piggy-art" aria-hidden="true" />
+
+  <script src="js/main.js"></script>
+  <script src="js/alerts.js"></script>
+</body>
+</html>

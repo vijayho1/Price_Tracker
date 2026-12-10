@@ -1,0 +1,124 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  min-height: 100vh;
+  background-color: #f1eeea;
+  color: #1a1a1a;
+  font-family: "Inter", Arial, sans-serif;
+}
+
+body.home-page {
+  background-image: url("../bg.png");
+  background-repeat: no-repeat;
+  background-position: right center;
+  background-size: contain;
+}
+
+.navbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 32px 56px 20px;
+}
+
+.menu-icon {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  cursor: pointer;
+}
+
+.menu-icon span {
+  display: block;
+  width: 32px;
+  height: 2px;
+  background-color: #1a1a1a;
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 44px;
+}
+
+.nav-links a {
+  text-decoration: none;
+  color: #1a1a1a;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+
+.nav-links a:hover {
+  text-decoration: underline;
+}
+
+.nav-links a.active {
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.hero {
+  min-height: calc(100vh - 96px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 28px;
+  padding: 0 56px 40px;
+}
+
+.hero-title {
+  font-family: "Roboto Slab", Georgia, serif;
+  font-size: 84px;
+  font-weight: 700;
+  line-height: 1.04;
+  color: #1a1a1a;
+}
+
+.hero-btn {
+  display: inline-block;
+  padding: 12px 28px;
+  border: 1.5px solid #1a1a1a;
+  border-radius: 999px;
+  color: #1a1a1a;
+  text-decoration: none;
+  font-size: 20px;
+}
+
+.hero-btn:hover {
+  background-color: #1a1a1a;
+  color: #f1eeea;
+}
+
+@media (max-width: 768px) {
+  body.home-page {
+    background-position: center bottom;
+    background-size: 100% auto;
+  }
+
+  .navbar {
+    padding: 24px;
+  }
+
+  .nav-links {
+    gap: 18px;
+  }
+
+  .nav-links a {
+    font-size: 12px;
+  }
+
+  .hero {
+    min-height: auto;
+    padding: 40px 24px 200px;
+  }
+
+  .hero-title {
+    font-size: 48px;
+  }
+}
