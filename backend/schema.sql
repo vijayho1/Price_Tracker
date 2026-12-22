@@ -50,7 +50,7 @@ CREATE TABLE alerts (
   direction        ENUM('ABOVE', 'BELOW')        NOT NULL,
   target_price     DECIMAL(20,8)  NOT NULL,
   status           ENUM('ACTIVE', 'TRIGGERED')   NOT NULL DEFAULT 'ACTIVE',
-  created_at       DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_at       TIMESTAMP      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   triggered_price  DECIMAL(20,8)  NULL,
   triggered_at     DATETIME       NULL,
 

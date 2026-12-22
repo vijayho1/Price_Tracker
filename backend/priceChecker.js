@@ -12,6 +12,7 @@
 
 const db = require("./db");
 const binance = require("./binance");
+const telegram = require("./telegram");
 
 const CHECK_EVERY_SECONDS = Number(process.env.CHECK_EVERY_SECONDS) || 5;
 
@@ -88,6 +89,7 @@ async function triggerAlert(alert, price) {
     [price, alert.alert_id]
   );
   printAlert(alert, price);
+  await telegram.sendAlert(alert, price, formatPrice);
 }
 
 // Prints a big, easy-to-spot box in the terminal.
@@ -113,6 +115,10 @@ function formatPrice(price) {
 
 function start() {
   console.log("Price checker started -- checking prices every " + CHECK_EVERY_SECONDS + " seconds");
+  console.log(
+    "Telegram alerts: " +
+      (telegram.isConfigured() ? "ENABLED" : "not configured (add keys in .env to enable)")
+  );
 
   checkPrices(); // check once straight away
   setInterval(checkPrices, CHECK_EVERY_SECONDS * 1000);

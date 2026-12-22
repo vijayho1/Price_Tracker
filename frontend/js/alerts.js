@@ -304,19 +304,29 @@
     elements.alertsList = document.getElementById("alerts-list");
     elements.alertsCount = document.getElementById("alerts-count");
 
+    var blurTimer = null;
+
     elements.searchInput.addEventListener("focus", function () {
+      if (blurTimer) {
+        clearTimeout(blurTimer);
+        blurTimer = null;
+      }
       elements.searchInput.select();
       renderDropdown("");
       elements.dropdown.classList.add("open");
     });
 
     elements.searchInput.addEventListener("input", function () {
+      if (blurTimer) {
+        clearTimeout(blurTimer);
+        blurTimer = null;
+      }
       renderDropdown(elements.searchInput.value);
       elements.dropdown.classList.add("open");
     });
 
     elements.searchInput.addEventListener("blur", function () {
-      setTimeout(function () {
+      blurTimer = setTimeout(function () {
         elements.dropdown.classList.remove("open");
         var current = getSelectedAsset();
         if (current) {

@@ -22,6 +22,7 @@ const express = require("express");
 const db = require("./db");
 const binance = require("./binance");
 const priceChecker = require("./priceChecker");
+const telegram = require("./telegram");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -169,6 +170,27 @@ app.delete("/api/alerts/:id", async function (req, res) {
   } catch (err) {
     console.log("Database error: " + err.message);
     res.status(500).json({ error: "Database error" });
+  }
+});
+
+
+// ---------------------------------------------------------------------------
+// TELEGRAM TEST
+// ---------------------------------------------------------------------------
+
+app.post("/api/telegram/test", async function (req, res) {
+  if (!telegram.isConfigured()) {
+    return res.status(400).json({
+      error: "Telegram is not configured. Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env.",
+    });
+  }
+
+  try {
+    await telegram.sendTestMessage();
+    res.json({ message: "Test message sent to Telegram!" });
+  } catch (err) {
+    console.log("Telegram test failed: " + err.message);
+    res.status(502).json({ error: err.message });
   }
 });
 

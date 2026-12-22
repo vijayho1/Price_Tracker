@@ -6,7 +6,10 @@
   "scripts": {
     "start": "node --env-file=.env backend/server.js",
     "dev": "node --watch --env-file=.env backend/server.js",
-    "db:setup": "node --env-file=.env backend/setup.js"
+    "db:setup": "node --env-file=.env backend/setup.js",
+    "telegram:test": "node --env-file=.env -e \"require('./backend/telegram').sendTestMessage().then(() => console.log('Test message sent!')).catch(e => { console.log(e.message); process.exit(1); })\"",
+    "test:selenium": "python tests/test_price_tracker.py",
+    "test:selenium:headless": "python tests/test_price_tracker.py --headless"
   },
   "keywords": [],
   "author": "",
