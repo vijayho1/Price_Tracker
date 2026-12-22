@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Markets</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Roboto+Slab:wght@700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/set-alert.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="menu-icon" aria-label="Menu">
+      <span></span>
+      <span></span>
+      <span></span>
+    </div>
+
+    <nav class="nav-links">
+      <a href="index.html">HOME</a>
+      <a href="markets.html" class="active">MARKETS</a>
+      <a href="watchlist.html">WATCHLIST</a>
+      <a href="set-alert.html">SET ALERTS</a>
+      <a href="history.html">HISTORY</a>
+      <a href="#about" data-info="about">ABOUT</a>
+      <a href="#blogs" data-info="blogs">BLOGS</a>
+      <a href="login.html" id="auth-link">LOGIN</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <h1 class="page-title">Markets</h1>
+    <section class="alerts-section">
+      <p class="form-status" id="form-status"></p>
+      <table class="alerts-table">
+        <thead>
+          <tr>
+            <th>Coin</th>
+            <th>Price</th>
+            <th>Watchlist</th>
+            <th>Alert</th>
+          </tr>
+        </thead>
+        <tbody id="rows">
+          <tr><td colspan="4">Loading coins...</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="js/main.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/markets.js"></script>
+</body>
+</html>

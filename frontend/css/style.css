@@ -122,3 +122,51 @@ body.home-page {
     font-size: 48px;
   }
 }
+
+/* Added for the login, register, markets, watchlist and history pages */
+.nav-links {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.page-title {
+  font-family: "Roboto Slab", Georgia, serif;
+  font-size: 48px;
+  margin-bottom: 24px;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 360px;
+}
+
+.auth-form input {
+  padding: 14px 22px;
+  border: 1.5px solid #1a1a1a;
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+}
+
+.auth-form button {
+  align-self: flex-start;
+}
+
+.auth-form a {
+  color: #1a1a1a;
+  font-weight: 500;
+}
+
+.alerts-table a {
+  color: #1a1a1a;
+  font-weight: 500;
+}
+
+.action-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

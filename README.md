@@ -39,16 +39,26 @@ Price_Tracker-main/
 │   └── telegram.js          # Optional Telegram Bot API notifications
 ├── frontend/
 │   ├── css/
-│   │   ├── set-alert.css    # Styles for Set Alerts page
-│   │   └── style.css        # Shared & home page styles
+│   │   ├── set-alert.css    # Styles for Set Alerts and tables
+│   │   └── style.css        # Shared, auth & home page styles
 │   ├── js/
 │   │   ├── alerts.js        # Live price polling, symbol search, alert CRUD
-│   │   └── main.js          # Navbar info dialog handlers (ABOUT / BLOGS)
+│   │   ├── auth.js          # Login and register form handlers
+│   │   ├── common.js        # Shared API/DOM helpers & navbar auth state
+│   │   ├── history.js       # Triggered alert history table
+│   │   ├── main.js          # Navbar info dialog handlers (ABOUT / BLOGS)
+│   │   ├── markets.js       # All coins with live prices & watchlist toggle
+│   │   └── watchlist.js     # User's saved watchlist table
 │   ├── asset.html           # Asset page placeholder (currently empty)
 │   ├── bg.png               # Home page background image
+│   ├── history.html         # Triggered alert history page
 │   ├── index.html           # Home landing page
-│   ├── piggy.png            # Decorative graphic for Set Alerts page
-│   └── set-alert.html       # Main alert creation & management page
+│   ├── login.html           # User login page
+│   ├── markets.html         # Live markets & watchlist add/remove page
+│   ├── piggy.png            # Decorative graphic for app pages
+│   ├── register.html        # User registration page
+│   ├── set-alert.html       # Main alert creation & management page
+│   └── watchlist.html       # Personal watchlist page
 ├── tests/
 │   ├── requirements.txt     # Python dependencies for Selenium tests
 │   └── test_price_tracker.py # 8 simple end-to-end Selenium browser tests
@@ -98,7 +108,7 @@ Price_Tracker-main/
    ```bash
    npm run db:setup
    ```
-   > **Warning:** `schema.sql` drops and recreates `alerts` and `assets`, so existing rows are cleared when you run `db:setup`.
+   > **Warning:** `schema.sql` drops and recreates all 7 tables, so existing rows are cleared when you run `db:setup`.
 
 5. **Start the server:**
    ```bash
@@ -126,24 +136,39 @@ Price_Tracker-main/
 
 Open the `GET` endpoints in your browser or test all routes with Postman / Thunder Client:
 
-| Method   | Endpoint                                    | Description                                |
-|----------|---------------------------------------------|--------------------------------------------|
-| `GET`    | `/api/assets`                               | All 10 coins with their latest live prices |
-| `GET`    | `/api/assets/:symbol`                       | Single coin details (e.g. `BTCUSDT`)       |
-| `GET`    | `/api/assets/:symbol/chart?range=1W`        | Candlestick data (`1D`, `1W`, `1M`, `1Y`)  |
-| `GET`    | `/api/alerts`                               | All saved alerts                           |
-| `POST`   | `/api/alerts`                               | Create a new price alert                   |
-| `DELETE` | `/api/alerts/:id`                           | Delete an alert by ID                      |
-| `POST`   | `/api/telegram/test`                        | Send a test message to your Telegram chat  |
+| Method   | Endpoint                                    | Auth     | Description                                       |
+|----------|---------------------------------------------|----------|---------------------------------------------------|
+| `POST`   | `/api/register`                             | No       | Register a new account (`name`, `email`, `password`) |
+| `POST`   | `/api/login`                                | No       | Sign in and set session cookie (`email`, `password`) |
+| `POST`   | `/api/logout`                               | Yes      | Sign out and delete current session               |
+| `GET`    | `/api/me`                                   | Optional | Return current login status and user              |
+| `GET`    | `/api/assets`                               | No       | All 10 coins with their latest live prices        |
+| `GET`    | `/api/assets/:symbol`                       | No       | Single coin details (e.g. `BTCUSDT`)              |
+| `GET`    | `/api/assets/:symbol/chart?range=1W`        | No       | Candlestick data (`1D`, `1W`, `1M`, `1Y`)         |
+| `GET`    | `/api/watchlist`                            | Yes      | Current user's watched coins                      |
+| `POST`   | `/api/watchlist`                            | Yes      | Add a coin to watchlist (`{ symbol }`)            |
+| `DELETE` | `/api/watchlist/:symbol`                    | Yes      | Remove a coin from watchlist                      |
+| `GET`    | `/api/alerts`                               | Yes      | Current user's saved alerts                       |
+| `POST`   | `/api/alerts`                               | Yes      | Create an alert (`conditionType` or `direction`)  |
+| `PATCH`  | `/api/alerts/:id`                           | Yes      | Toggle alert status (`ACTIVE` / `INACTIVE`)       |
+| `DELETE` | `/api/alerts/:id`                           | Yes      | Delete one of your alerts by ID                   |
+| `GET`    | `/api/history`                              | Yes      | Triggered alert history & notification status     |
+| `POST`   | `/api/telegram/test`                        | No       | Send a test message to your Telegram chat         |
 
 **Create an alert** (`POST http://localhost:3000/api/alerts`):
 
 ```json
-{ "symbol": "BTCUSDT", "direction": "ABOVE", "targetPrice": 60000 }
+{ "symbol": "BTCUSDT", "conditionType": "CROSSES_ABOVE", "targetPrice": 60000 }
 ```
 
-- `direction` must be `ABOVE` or `BELOW`.
-- The server rejects targets that are already reached (returns HTTP `400`).
+Or a percentage-move alert:
+
+```json
+{ "symbol": "BTCUSDT", "conditionType": "PERCENT_CHANGE", "percentChange": 5 }
+```
+
+- Legacy `{ "symbol": "BTCUSDT", "direction": "ABOVE", "targetPrice": 60000 }` is also accepted.
+- For `CROSSES_ABOVE` / `CROSSES_BELOW`, the server rejects targets that are already reached (returns HTTP `400`).
 
 **Delete an alert:**
 
@@ -177,10 +202,13 @@ When an alert triggers, Price Tracker prints it in the terminal and can **also s
 
 ## Database
 
-- **`assets`** — one row per coin: `asset_id`, `symbol`, `name`, `last_price`, `last_price_at`
-- **`alerts`** — one row per alert: `alert_id`, `asset_id` (foreign key -> `assets`), `direction` (`ABOVE` / `BELOW`), `target_price`, `status` (`ACTIVE` / `TRIGGERED`), `created_at`, `triggered_price`, `triggered_at`
-
-One coin can have many alerts (one-to-many via `alerts.asset_id` with `ON DELETE CASCADE`).
+- **`users`** — accounts with salted `scrypt` password hashes: `user_id`, `name`, `email`, `password_hash`, `password_salt`, `created_at`
+- **`sessions`** — 24-hour login sessions: `session_id`, `user_id`, `created_at`, `expires_at`
+- **`assets`** — one row per coin: `asset_id`, `symbol`, `name`, `market`, `currency`, `last_price`, `last_price_at`
+- **`watchlist`** — many-to-many join between `users` and `assets`: `user_id`, `asset_id`, `added_at`
+- **`alerts`** — per-user alerts: `alert_id`, `user_id`, `asset_id`, `condition_type` (`CROSSES_ABOVE` / `CROSSES_BELOW` / `PERCENT_CHANGE`), `target_price`, `percent_change`, `baseline_price`, `status` (`ACTIVE` / `TRIGGERED` / `INACTIVE`), `created_at`, `triggered_price`, `triggered_at`
+- **`alert_history`** — triggered alert log and Telegram delivery status: `history_id`, `alert_id`, `triggered_price`, `triggered_at`, `notification_status`, `attempts`, `last_attempt_at`
+- **`price_ticks`** — short rolling history of fetched prices: `tick_id`, `asset_id`, `price`, `fetched_at`
 
 ---
 
@@ -189,6 +217,8 @@ One coin can have many alerts (one-to-many via `alerts.asset_id` with `ON DELETE
 This project includes an automated **8-test Selenium WebDriver suite** (`tests/test_price_tracker.py`, under 200 lines) that opens Google Chrome, interacts with the live web app like a real user, verifies MySQL persistence, and cleans up after itself.
 
 > For a complete beginner-friendly explanation of how Selenium works, architecture diagrams, locators, waits, troubleshooting, and how to write new tests, read the dedicated guide: **[SELENIUM.md](./SELENIUM.md)**.
+
+> **Note:** `set-alert.html` now requires logging in first, so update `tests/test_price_tracker.py` to register/log in before running alert tests against the updated schema.
 
 ### Quick Start
 

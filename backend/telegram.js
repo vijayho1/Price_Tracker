@@ -55,11 +55,22 @@ async function sendAlert(alert, price, formatPrice) {
     return false;
   }
 
+  let conditionLabel;
+  if (alert.condition_type === "PERCENT_CHANGE") {
+    conditionLabel =
+      Number(alert.percent_change) + "% move (target $" + formatPrice(alert.target_price) + ")";
+  } else {
+    const dir =
+      alert.direction ||
+      (alert.condition_type === "CROSSES_BELOW" ? "BELOW" : "ABOVE");
+    conditionLabel = "price " + dir + " $" + formatPrice(alert.target_price);
+  }
+
   const text = [
     "🔔 PRICE ALERT #" + alert.alert_id + " TRIGGERED",
     "",
     "Coin: " + alert.name + " (" + alert.symbol + ")",
-    "Condition: price " + alert.direction + " $" + formatPrice(alert.target_price),
+    "Condition: " + conditionLabel,
     "Price now: $" + formatPrice(price),
     "Time: " + new Date().toLocaleString(),
   ].join("\n");

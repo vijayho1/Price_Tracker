@@ -94,7 +94,12 @@
   padding-left: 24px;
   display: grid;
   grid-template-columns: repeat(2, 200px);
-  gap: 32px 44px;
+  gap: 24px 44px;
+}
+
+.pill-btn-wide {
+  grid-column: span 2;
+  width: 100%;
 }
 
 .pill-control {

@@ -26,7 +26,7 @@ async function setup() {
     });
 
     await connection.query(sql);
-    console.log("Database ready! Tables created and 10 coins added.");
+    console.log("Database ready! 7 tables created and 10 coins added.");
   } catch (err) {
     console.log("Setup failed: " + err.message);
     console.log("Is MySQL (WAMP) running?");
