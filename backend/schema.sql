@@ -2,13 +2,14 @@
 -- PRICE TRACKER -- DATABASE
 --
 -- Tables:
---   users          -> user accounts (salted scrypt password hash)
---   assets         -> the coins we track, and their latest price
---   sessions       -> active login sessions (24h expiry)
---   watchlist      -> many-to-many between users and assets
---   alerts         -> per-user price alerts (ABOVE, BELOW, or PERCENT_CHANGE)
---   alert_history  -> log of triggered alerts and Telegram delivery status
---   price_ticks    -> recent prices per coin (short rolling window)
+--   users                 -> user accounts (salted scrypt password hash)
+--   assets                -> the coins we track, and their latest price
+--   sessions              -> active login sessions (24h expiry)
+--   watchlist             -> many-to-many between users and assets
+--   telegram_connections  -> per-user linked Telegram chat (one-to-one)
+--   alerts                -> per-user price alerts (ABOVE, BELOW, or PERCENT_CHANGE)
+--   alert_history         -> log of triggered alerts and Telegram delivery status
+--   price_ticks           -> recent prices per coin (short rolling window)
 --
 -- Run it with:   npm run db:setup
 -- WARNING: this deletes the old tables and all their data first.
@@ -22,6 +23,7 @@ DROP TABLE IF EXISTS price_ticks;
 DROP TABLE IF EXISTS alert_history;
 DROP TABLE IF EXISTS alerts;
 DROP TABLE IF EXISTS watchlist;
+DROP TABLE IF EXISTS telegram_connections;
 DROP TABLE IF EXISTS sessions;
 DROP TABLE IF EXISTS assets;
 DROP TABLE IF EXISTS users;
@@ -78,6 +80,22 @@ CREATE TABLE watchlist (
   PRIMARY KEY (user_id, asset_id),
   FOREIGN KEY (user_id)  REFERENCES users(user_id)   ON DELETE CASCADE,
   FOREIGN KEY (asset_id) REFERENCES assets(asset_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+
+-- ---------------------------------------------------------------------------
+-- TELEGRAM_CONNECTIONS -- one Telegram chat per user (UNIQUE user_id).
+-- ---------------------------------------------------------------------------
+CREATE TABLE telegram_connections (
+  connection_id  INT AUTO_INCREMENT PRIMARY KEY,
+  user_id        INT           NOT NULL UNIQUE,
+  chat_id        VARCHAR(50)   NULL,
+  telegram_user  VARCHAR(100)  NULL,
+  link_token     VARCHAR(36)   NULL UNIQUE,
+  connected_at   DATETIME      NULL,
+  created_at     TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+  FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 

@@ -170,3 +170,38 @@ body.home-page {
   flex-wrap: wrap;
   gap: 6px;
 }
+
+.tg-card {
+  max-width: 620px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 28px;
+  border: 1.5px solid #1a1a1a;
+  background-color: #f7f5f2;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.tg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.tg-btn {
+  font-size: 16px;
+  padding: 10px 22px;
+  text-decoration: none;
+  display: inline-block;
+}
+
+.tg-link-box {
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.tg-link-box code {
+  background: #e6e1db;
+  padding: 2px 6px;
+}

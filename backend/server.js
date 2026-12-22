@@ -23,6 +23,11 @@
 //   DELETE /api/alerts/:id                    delete an alert
 //
 //   GET    /api/history                       current user's triggered history
+//
+//   GET    /api/telegram/status               user's Telegram link status
+//   POST   /api/telegram/connect              generate personal deep link
+//   POST   /api/telegram/check                poll Telegram for /start link now
+//   DELETE /api/telegram/disconnect           unlink user's Telegram chat
 //   POST   /api/telegram/test                 send a test Telegram message
 // ===========================================================================
 
@@ -453,18 +458,132 @@ app.get("/api/history", requireLogin, async function (req, res) {
 
 
 // ---------------------------------------------------------------------------
-// TELEGRAM TEST
+// TELEGRAM LINKING & TEST
 // ---------------------------------------------------------------------------
 
-app.post("/api/telegram/test", async function (req, res) {
-  if (!telegram.isConfigured()) {
+async function getTelegramStatusForUser(userId) {
+  const botEnabled = telegram.hasBotToken();
+  const [rows] = await db.query(
+    "SELECT chat_id, telegram_user, link_token, connected_at " +
+    "FROM telegram_connections WHERE user_id = ?",
+    [userId]
+  );
+  const row = rows[0];
+
+  if (!row) {
+    return {
+      botEnabled: botEnabled,
+      connected: false,
+      pending: false,
+      telegramUser: null,
+      connectedAt: null,
+      deepLink: null,
+    };
+  }
+
+  let deepLink = null;
+  if (botEnabled && row.link_token && !row.connected_at) {
+    try {
+      const botUsername = await telegram.getBotUsername();
+      deepLink = "https://t.me/" + botUsername + "?start=" + row.link_token;
+    } catch (err) {
+      console.log("Could not fetch bot username: " + err.message);
+    }
+  }
+
+  return {
+    botEnabled: botEnabled,
+    connected: Boolean(row.chat_id && row.connected_at),
+    pending: Boolean(row.link_token && !row.connected_at),
+    telegramUser: row.telegram_user || null,
+    connectedAt: row.connected_at || null,
+    deepLink: deepLink,
+  };
+}
+
+app.get("/api/telegram/status", requireLogin, async function (req, res) {
+  try {
+    const status = await getTelegramStatusForUser(req.user.user_id);
+    res.json(status);
+  } catch (err) {
+    console.log("Telegram status error: " + err.message);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+app.post("/api/telegram/connect", requireLogin, async function (req, res) {
+  if (!telegram.hasBotToken()) {
     return res.status(400).json({
-      error: "Telegram is not configured. Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env.",
+      error: "Telegram bot is not configured on this server. Add TELEGRAM_BOT_TOKEN in .env.",
     });
   }
 
   try {
-    await telegram.sendTestMessage();
+    const linkToken = crypto.randomUUID().replace(/-/g, "");
+    const botUsername = await telegram.getBotUsername();
+
+    await db.query(
+      "INSERT INTO telegram_connections (user_id, chat_id, telegram_user, link_token, connected_at) " +
+      "VALUES (?, NULL, NULL, ?, NULL) " +
+      "ON DUPLICATE KEY UPDATE chat_id = NULL, telegram_user = NULL, link_token = VALUES(link_token), connected_at = NULL",
+      [req.user.user_id, linkToken]
+    );
+
+    res.json({
+      botEnabled: true,
+      connected: false,
+      pending: true,
+      botUsername: botUsername,
+      deepLink: "https://t.me/" + botUsername + "?start=" + linkToken,
+    });
+  } catch (err) {
+    console.log("Telegram connect error: " + err.message);
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.post("/api/telegram/check", requireLogin, async function (req, res) {
+  try {
+    await telegram.syncPendingLinks(db);
+    const status = await getTelegramStatusForUser(req.user.user_id);
+    res.json(status);
+  } catch (err) {
+    console.log("Telegram check error: " + err.message);
+    res.status(500).json({ error: "Could not check Telegram connection" });
+  }
+});
+
+app.delete("/api/telegram/disconnect", requireLogin, async function (req, res) {
+  try {
+    await db.query("DELETE FROM telegram_connections WHERE user_id = ?", [req.user.user_id]);
+    res.json({ message: "Telegram disconnected" });
+  } catch (err) {
+    console.log("Telegram disconnect error: " + err.message);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+app.post("/api/telegram/test", async function (req, res) {
+  if (!telegram.hasBotToken()) {
+    return res.status(400).json({
+      error: "Telegram is not configured. Set TELEGRAM_BOT_TOKEN in .env.",
+    });
+  }
+
+  try {
+    let targetChatId = null;
+    const user = await getSessionUser(req);
+    if (user) {
+      const [rows] = await db.query(
+        "SELECT chat_id FROM telegram_connections WHERE user_id = ? AND connected_at IS NOT NULL",
+        [user.user_id]
+      );
+      if (rows[0] && rows[0].chat_id) {
+        targetChatId = rows[0].chat_id;
+      }
+    }
+
+    await telegram.sendTestMessage(targetChatId);
     res.json({ message: "Test message sent to Telegram!" });
   } catch (err) {
     console.log("Telegram test failed: " + err.message);

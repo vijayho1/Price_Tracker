@@ -10,7 +10,7 @@
 // decide what to do about it.
 // ===========================================================================
 
-const BINANCE_URL = "https://api.binance.com";
+const BINANCE_URL = "https://data-api.binance.vision";
 
 /**
  * Gets the current price of every coin on Binance.

@@ -63,8 +63,10 @@ async function savePrices(prices) {
 async function checkAlerts(prices) {
   const [alerts] = await db.query(
     "SELECT al.alert_id, al.condition_type, al.target_price, al.percent_change, " +
-    "       a.symbol, a.name " +
-    "FROM alerts al JOIN assets a ON a.asset_id = al.asset_id " +
+    "       a.symbol, a.name, tc.chat_id AS telegram_chat_id " +
+    "FROM alerts al " +
+    "JOIN assets a ON a.asset_id = al.asset_id " +
+    "LEFT JOIN telegram_connections tc ON tc.user_id = al.user_id " +
     "WHERE al.status = 'ACTIVE'"
   );
 
@@ -99,9 +101,13 @@ async function triggerAlert(alert, price) {
   let attempts = 0;
   let lastAttemptAt = null;
 
-  if (telegram.isConfigured()) {
+  const targetChatId =
+    alert.telegram_chat_id ||
+    (telegram.hasDefaultChat() ? process.env.TELEGRAM_CHAT_ID.trim() : null);
+
+  if (telegram.hasBotToken() && targetChatId) {
     attempts = 1;
-    const sent = await telegram.sendAlert(alert, price, formatPrice);
+    const sent = await telegram.sendAlert(alert, price, formatPrice, targetChatId);
     notificationStatus = sent ? "SENT" : "FAILED";
     lastAttemptAt = new Date();
   }
@@ -142,13 +148,17 @@ function formatPrice(price) {
 
 function start() {
   console.log("Price checker started -- checking prices every " + CHECK_EVERY_SECONDS + " seconds");
-  console.log(
-    "Telegram alerts: " +
-      (telegram.isConfigured() ? "ENABLED" : "not configured (add keys in .env to enable)")
-  );
+  let tgStatus = "not configured (add TELEGRAM_BOT_TOKEN in .env to enable)";
+  if (telegram.hasBotToken()) {
+    tgStatus = telegram.hasDefaultChat()
+      ? "ENABLED (per-user linking + default chat fallback)"
+      : "ENABLED (per-user linking)";
+  }
+  console.log("Telegram alerts: " + tgStatus);
 
   checkPrices();
   setInterval(checkPrices, CHECK_EVERY_SECONDS * 1000);
+  telegram.startLinkPoller(db);
 }
 
 module.exports = {

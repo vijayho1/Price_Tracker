@@ -48,6 +48,7 @@ Price_Tracker-main/
 │   │   ├── history.js       # Triggered alert history table
 │   │   ├── main.js          # Navbar info dialog handlers (ABOUT / BLOGS)
 │   │   ├── markets.js       # All coins with live prices & watchlist toggle
+│   │   ├── telegram.js      # Per-user Telegram deep-link connection page
 │   │   └── watchlist.js     # User's saved watchlist table
 │   ├── asset.html           # Asset page placeholder (currently empty)
 │   ├── bg.png               # Home page background image
@@ -58,6 +59,7 @@ Price_Tracker-main/
 │   ├── piggy.png            # Decorative graphic for app pages
 │   ├── register.html        # User registration page
 │   ├── set-alert.html       # Main alert creation & management page
+│   ├── telegram.html        # Per-user Telegram linking page
 │   └── watchlist.html       # Personal watchlist page
 ├── tests/
 │   ├── requirements.txt     # Python dependencies for Selenium tests
@@ -108,7 +110,7 @@ Price_Tracker-main/
    ```bash
    npm run db:setup
    ```
-   > **Warning:** `schema.sql` drops and recreates all 7 tables, so existing rows are cleared when you run `db:setup`.
+   > **Warning:** `schema.sql` drops and recreates all 8 tables, so existing rows are cleared when you run `db:setup`.
 
 5. **Start the server:**
    ```bash
@@ -153,7 +155,11 @@ Open the `GET` endpoints in your browser or test all routes with Postman / Thund
 | `PATCH`  | `/api/alerts/:id`                           | Yes      | Toggle alert status (`ACTIVE` / `INACTIVE`)       |
 | `DELETE` | `/api/alerts/:id`                           | Yes      | Delete one of your alerts by ID                   |
 | `GET`    | `/api/history`                              | Yes      | Triggered alert history & notification status     |
-| `POST`   | `/api/telegram/test`                        | No       | Send a test message to your Telegram chat         |
+| `GET`    | `/api/telegram/status`                      | Yes      | Current user's Telegram connection status         |
+| `POST`   | `/api/telegram/connect`                     | Yes      | Generate a personal `t.me` deep link to connect   |
+| `POST`   | `/api/telegram/check`                       | Yes      | Check Telegram for the user's `/start` message    |
+| `DELETE` | `/api/telegram/disconnect`                  | Yes      | Unlink current user's Telegram account            |
+| `POST`   | `/api/telegram/test`                        | Optional | Send a test message to user's chat (or fallback)  |
 
 **Create an alert** (`POST http://localhost:3000/api/alerts`):
 
@@ -176,29 +182,23 @@ Or a percentage-move alert:
 DELETE http://localhost:3000/api/alerts/1
 ```
 
-## Telegram Alerts (Optional)
+## Telegram Alerts (Optional, Per-User Linking)
 
-When an alert triggers, Price Tracker prints it in the terminal and can **also send it straight to your Telegram chat** using the free Telegram Bot API (no extra npm packages needed).
+Each user can link their own Telegram account from the **TELEGRAM** page (`telegram.html`) — no manual `chat_id` lookup needed.
 
-1. Open Telegram, message **`@BotFather`**, send `/newbot`, and copy your **Bot Token**.
-2. Open your new bot's chat and send any message (e.g. `hi`).
-3. Visit this URL in your browser (replace `<TOKEN>` with your bot token) and copy the `chat.id` number:
-   ```text
-   https://api.telegram.org/bot<TOKEN>/getUpdates
-   ```
-4. Add both values to `.env`:
+1. *(Host / one-time)* Message **`@BotFather`** on Telegram, send `/newbot`, and put the token in `.env`:
    ```env
    TELEGRAM_BOT_TOKEN=your_bot_token_here
-   TELEGRAM_CHAT_ID=your_chat_id_here
+   # Optional fallback chat ID (only for unlinked users or `npm run telegram:test`)
+   TELEGRAM_CHAT_ID=
    ```
-5. Test it right away:
-   ```bash
-   npm run telegram:test
-   ```
-   *(Or send `POST http://localhost:3000/api/telegram/test` while the server is running.)*
-6. Restart the server (`npm start`). You'll see `Telegram alerts: ENABLED` — from then on, every triggered alert is sent to Telegram automatically.
+   *(Share the bot token privately with your team — never commit `.env` to GitHub.)*
+2. Start the server (`npm start`). You'll see `Telegram alerts: ENABLED (per-user linking)`.
+3. Log in to the web app, open **`TELEGRAM`** in the navbar, and click **Connect Telegram**.
+4. Click **Open in Telegram** and tap **Start** — the page detects it automatically and saves your personal `chat_id` in MySQL.
+5. Every alert you create will now be sent straight to **your** Telegram chat and logged as `SENT` on **`HISTORY`**.
 
-*(If left empty in `.env`, Price Tracker skips Telegram cleanly and keeps terminal-only alerts.)*
+*(If `TELEGRAM_BOT_TOKEN` is left empty in `.env`, Price Tracker skips Telegram cleanly and keeps terminal-only alerts.)*
 
 ## Database
 
@@ -206,6 +206,7 @@ When an alert triggers, Price Tracker prints it in the terminal and can **also s
 - **`sessions`** — 24-hour login sessions: `session_id`, `user_id`, `created_at`, `expires_at`
 - **`assets`** — one row per coin: `asset_id`, `symbol`, `name`, `market`, `currency`, `last_price`, `last_price_at`
 - **`watchlist`** — many-to-many join between `users` and `assets`: `user_id`, `asset_id`, `added_at`
+- **`telegram_connections`** — one-to-one link between a user and their Telegram chat: `connection_id`, `user_id`, `chat_id`, `telegram_user`, `link_token`, `connected_at`, `created_at`
 - **`alerts`** — per-user alerts: `alert_id`, `user_id`, `asset_id`, `condition_type` (`CROSSES_ABOVE` / `CROSSES_BELOW` / `PERCENT_CHANGE`), `target_price`, `percent_change`, `baseline_price`, `status` (`ACTIVE` / `TRIGGERED` / `INACTIVE`), `created_at`, `triggered_price`, `triggered_at`
 - **`alert_history`** — triggered alert log and Telegram delivery status: `history_id`, `alert_id`, `triggered_price`, `triggered_at`, `notification_status`, `attempts`, `last_attempt_at`
 - **`price_ticks`** — short rolling history of fetched prices: `tick_id`, `asset_id`, `price`, `fetched_at`
