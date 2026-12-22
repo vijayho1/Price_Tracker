@@ -213,6 +213,41 @@ Each user can link their own Telegram account from the **TELEGRAM** page (`teleg
 
 ---
 
+## Deploy Online (Render + Aiven MySQL)
+
+This repo includes a [`render.yaml`](./render.yaml) blueprint and SSL-ready MySQL config (`DB_SSL=true`) so the full app runs online.
+
+### 1. Create a free MySQL database on Aiven
+1. Go to [aiven.io](https://aiven.io) → **Create Service** → **MySQL** (Free plan).
+2. Copy your connection values from the **Overview** tab:
+   - `Host` → `DB_HOST`
+   - `Port` → `DB_PORT`
+   - `User` → `DB_USER` (usually `avnadmin`)
+   - `Password` → `DB_PASSWORD`
+   - `Database name` → `DB_NAME` (usually `defaultdb`)
+
+### 2. Deploy the web app on Render
+1. Go to [render.com](https://render.com) → **New** → **Blueprint** and select `vijayho1/Price_Tracker`.
+   *(Or create a **New Web Service** with Build Command `npm install`, Start Command `npm run start:prod`, and Health Check Path `/health`.)*
+2. Fill in the environment variables:
+   - `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` (from Aiven)
+   - `DB_SSL` = `true`
+   - `NODE_ENV` = `production`
+   - `CHECK_EVERY_SECONDS` = `5`
+   - `TELEGRAM_BOT_TOKEN` = your bot token *(optional; leave `TELEGRAM_CHAT_ID` empty so each user links their own account on `/telegram.html`)*
+3. Wait for the deploy to finish.
+
+### 3. Initialize the Aiven tables (one-time)
+Open your Render service **Shell** tab (or run locally with those env vars set) and run:
+```bash
+npm run db:setup:prod
+```
+*(Safe with Aiven's `defaultdb` — `setup.js` automatically targets `DB_NAME` when it differs from `price_tracker`.)*
+
+> **Note (Render free tier):** Free web services spin down after ~15 minutes of inactivity, so background price checks and Telegram alerts only run while the service is awake.
+
+---
+
 ## Selenium End-to-End Testing
 
 This project includes an automated **8-test Selenium WebDriver suite** (`tests/test_price_tracker.py`, under 200 lines) that opens Google Chrome, interacts with the live web app like a real user, verifies MySQL persistence, and cleans up after itself.

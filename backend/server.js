@@ -41,9 +41,23 @@ const telegram = require("./telegram");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
+const IS_PROD = process.env.NODE_ENV === "production";
+const COOKIE_OPTIONS = {
+  httpOnly: true,
+  sameSite: "lax",
+  secure: IS_PROD,
+};
+
+// Trust Render's reverse proxy so secure cookies work over HTTPS.
+app.set("trust proxy", 1);
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "..", "frontend")));
+
+// Lightweight health check for Render.
+app.get("/health", function (req, res) {
+  res.json({ status: "ok" });
+});
 
 
 // ---------------------------------------------------------------------------
@@ -161,7 +175,7 @@ app.post("/api/login", async function (req, res) {
       "INSERT INTO sessions (session_id, user_id, expires_at) VALUES (?, ?, NOW() + INTERVAL 24 HOUR)",
       [sessionId, user.user_id]
     );
-    res.cookie("session_id", sessionId, { httpOnly: true, sameSite: "strict" });
+    res.cookie("session_id", sessionId, COOKIE_OPTIONS);
     res.json({ message: "Logged in", name: user.name });
   } catch (err) {
     console.log("Login error: " + err.message);
@@ -172,7 +186,7 @@ app.post("/api/login", async function (req, res) {
 app.post("/api/logout", requireLogin, async function (req, res) {
   try {
     await db.query("DELETE FROM sessions WHERE session_id = ?", [getSessionId(req)]);
-    res.clearCookie("session_id");
+    res.clearCookie("session_id", COOKIE_OPTIONS);
     res.json({ message: "Logged out" });
   } catch (err) {
     console.log("Logout error: " + err.message);
