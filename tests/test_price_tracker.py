@@ -1,5 +1,5 @@
 """
-Simple Selenium Test Suite for Price Tracker
+Selenium End-to-End Test Suite for Price Tracker
 Run:
     python tests/test_price_tracker.py
     python tests/test_price_tracker.py --url http://localhost:3001
@@ -7,6 +7,7 @@ Run:
 """
 
 import sys
+import time
 from selenium import webdriver
 from selenium.common.exceptions import (
     ElementClickInterceptedException,
@@ -23,6 +24,11 @@ from selenium.webdriver.support.ui import WebDriverWait
 BASE_URL = "http://localhost:3000"
 if "--url" in sys.argv:
     BASE_URL = sys.argv[sys.argv.index("--url") + 1].rstrip("/")
+
+TEST_EMAIL = f"selenium_{int(time.time())}@example.com"
+if "--email" in sys.argv:
+    TEST_EMAIL = sys.argv[sys.argv.index("--email") + 1]
+TEST_PASS = "SeleniumTest123!"
 
 options = Options()
 options.add_argument("--window-size=1280,900")
@@ -60,6 +66,19 @@ def select_coin(query, symbol):
     wait.until(pick)
 
 
+def click_alert_button(label):
+    """Click an alert table action button by exact label (retries across 1s refreshes)."""
+    def click_it(d):
+        try:
+            btn = d.find_element(By.XPATH, f"//tbody[@id='alerts-list']//button[text()='{label}']")
+            btn.click()
+            return True
+        except (StaleElementReferenceException, ElementClickInterceptedException):
+            return False
+
+    wait.until(click_it)
+
+
 def run_test(name, func):
     """Run one test function and print PASS or FAIL."""
     try:
@@ -85,13 +104,58 @@ def test_about_popup():
     popup.accept()
 
 
-def test_open_set_alerts():
+def test_auth_redirect_and_register():
+    # Clicking Set Alerts while logged out redirects to login.html
     driver.find_element(By.CSS_SELECTOR, ".hero-btn").click()
-    wait.until(EC.url_contains("set-alert.html"))
+    wait.until(EC.url_contains("login.html"))
+
+    # Navigate to register page and create a test account (auto logs in -> markets.html)
+    driver.find_element(By.CSS_SELECTOR, "a[href='register.html']").click()
+    wait.until(EC.url_contains("register.html"))
+    driver.find_element(By.NAME, "name").send_keys("Selenium User")
+    driver.find_element(By.NAME, "email").send_keys(TEST_EMAIL)
+    driver.find_element(By.NAME, "password").send_keys(TEST_PASS)
+    driver.find_element(By.CSS_SELECTOR, "#register-form button[type='submit']").click()
+
+    wait.until(EC.url_contains("markets.html"))
+    wait.until(lambda d: d.find_element(By.ID, "auth-link").text == "LOGOUT")
+
+
+def test_markets_and_watchlist():
+    # Wait for live '$' prices on Markets page
+    wait.until(lambda d: "$" in d.find_element(By.ID, "rows").text)
+
+    # Add Ethereum to watchlist
+    def click_add_eth(d):
+        try:
+            btn = d.find_element(By.XPATH, "//tbody[@id='rows']//tr[contains(., 'ETHUSDT')]//button[text()='Add']")
+            btn.click()
+            return True
+        except StaleElementReferenceException:
+            return False
+
+    wait.until(click_add_eth)
+    wait.until(lambda d: "ETHUSDT added" in d.find_element(By.ID, "form-status").text)
+
+    # Verify it appears on Watchlist page, then remove it
+    driver.get(f"{BASE_URL}/watchlist.html")
+    wait.until(lambda d: "ETHUSDT" in d.find_element(By.ID, "rows").text)
+
+    def click_remove_eth(d):
+        try:
+            btn = d.find_element(By.XPATH, "//tbody[@id='rows']//tr[contains(., 'ETHUSDT')]//button[text()='Remove']")
+            btn.click()
+            return True
+        except StaleElementReferenceException:
+            return False
+
+    wait.until(click_remove_eth)
+    wait.until(lambda d: "empty" in d.find_element(By.ID, "rows").text.lower())
+
+
+def test_open_set_alerts_and_live_price():
+    driver.get(f"{BASE_URL}/set-alert.html")
     assert driver.title == "Set Alerts"
-
-
-def test_live_price_loads():
     wait_for_price()
     price = driver.find_element(By.ID, "selected-price-value").text
     assert price.startswith("$") and price != "$--"
@@ -102,15 +166,21 @@ def test_search_and_select_coin():
     assert driver.find_element(By.ID, "selected-symbol-name").text == "Ethereum"
 
 
-def test_direction_toggle():
+def test_condition_toggles():
     btn_above = driver.find_element(By.ID, "btn-above")
     btn_below = driver.find_element(By.ID, "btn-below")
+    btn_percent = driver.find_element(By.ID, "btn-percent")
 
     btn_below.click()
     assert "active" in btn_below.get_attribute("class")
 
+    btn_percent.click()
+    assert "active" in btn_percent.get_attribute("class")
+    assert driver.find_element(By.ID, "target-price-input").get_attribute("disabled")
+
     btn_above.click()
     assert "active" in btn_above.get_attribute("class")
+    assert not driver.find_element(By.ID, "target-price-input").get_attribute("disabled")
 
 
 def test_form_validation():
@@ -118,25 +188,22 @@ def test_form_validation():
     save_btn = driver.find_element(By.ID, "set-alert-btn")
     status = driver.find_element(By.ID, "form-status")
 
-    # Empty price should show error
     target.clear()
     save_btn.click()
     wait.until(lambda d: "greater than 0" in status.text)
 
-    # Price already reached (ABOVE $1) should show backend error
     target.send_keys("1")
     save_btn.click()
     wait.until(lambda d: "already above" in status.text.lower())
 
 
-def test_create_reload_and_delete_alert():
+def test_create_reload_toggle_and_delete_alert():
     select_coin("btc", "BTCUSDT")
     wait_for_price()
 
     count_before = int(driver.find_element(By.ID, "alerts-count").text)
     status = driver.find_element(By.ID, "form-status")
 
-    # Enter +25% so alert stays ACTIVE, then save
     pct_box = driver.find_element(By.ID, "percent-offset-input")
     pct_box.clear()
     pct_box.send_keys("25")
@@ -145,49 +212,47 @@ def test_create_reload_and_delete_alert():
     wait.until(lambda d: "saved!" in status.text)
     wait.until(lambda d: int(d.find_element(By.ID, "alerts-count").text) == count_before + 1)
 
-    # Refresh page to prove alert was saved in MySQL
+    # Refresh to confirm MySQL persistence
     driver.refresh()
     wait_for_price()
     assert int(driver.find_element(By.ID, "alerts-count").text) == count_before + 1
 
-    # Delete the test alert (retry if 1s table refresh replaces button)
-    def click_delete(d):
-        try:
-            d.find_element(By.CSS_SELECTOR, "#alerts-list button.alert-delete-btn").click()
-            return True
-        except StaleElementReferenceException:
-            return False
+    # Toggle ACTIVE -> INACTIVE
+    click_alert_button("Turn off")
+    wait.until(lambda d: "INACTIVE" in d.find_element(By.ID, "alerts-list").text)
 
-    wait.until(click_delete)
+    # Delete the test alert
+    click_alert_button("Delete")
     wait.until(lambda d: "deleted." in d.find_element(By.ID, "form-status").text)
     wait.until(lambda d: int(d.find_element(By.ID, "alerts-count").text) == count_before)
 
 
-def test_wrong_coin_intentional_fail():
-    # Intentional FAIL demo 1: wrong coin name
-    actual = driver.find_element(By.ID, "selected-symbol-name").text
-    assert actual == "Dogecoin", f"Expected Dogecoin but got {actual}"
+def test_history_and_telegram_pages():
+    driver.get(f"{BASE_URL}/history.html")
+    assert driver.title == "Alert History"
+    wait.until(lambda d: "No alerts have fired yet" in d.find_element(By.ID, "rows").text)
 
-def test_wrong_title_intentional_fail():
-    # Intentional FAIL demo 2: wrong page title
-    assert driver.title == "Stock Tracker", f"Expected Stock Tracker but got {driver.title}"
+    driver.get(f"{BASE_URL}/telegram.html")
+    assert driver.title == "Telegram Alerts"
+    wait.until(lambda d: "Checking" not in d.find_element(By.ID, "tg-summary").text)
+
 
 # --- Run all tests ---
 tests = [
     ("1. Home page loads", test_home_page),
     ("2. ABOUT popup alert works", test_about_popup),
-    ("3. Navigate to Set Alerts page", test_open_set_alerts),
-    ("4. Live crypto price loads", test_live_price_loads),
-    ("5. Search & select Ethereum", test_search_and_select_coin),
-    ("6. ABOVE / BELOW toggle works", test_direction_toggle),
-    ("7. Form validation (empty & $1)", test_form_validation),
-    ("8. Create, reload & delete alert", test_create_reload_and_delete_alert),
-    ("9. Coin name is Dogecoin (expected FAIL)", test_wrong_coin_intentional_fail),
-    ("10. Page title is Stock Tracker (expected FAIL)", test_wrong_title_intentional_fail),
+    ("3. Login redirect & register new user", test_auth_redirect_and_register),
+    ("4. Markets live prices & watchlist add/remove", test_markets_and_watchlist),
+    ("5. Set Alerts page & live crypto price", test_open_set_alerts_and_live_price),
+    ("6. Search & select Ethereum", test_search_and_select_coin),
+    ("7. ABOVE / BELOW / % CHANGE toggle", test_condition_toggles),
+    ("8. Form validation (empty & $1)", test_form_validation),
+    ("9. Create, reload, toggle & delete alert", test_create_reload_toggle_and_delete_alert),
+    ("10. History & Telegram pages load", test_history_and_telegram_pages),
 ]
 
 passed = 0
-print(f"\nRunning {len(tests)} Selenium tests on {BASE_URL}...\n")
+print(f"\nRunning {len(tests)} Selenium tests on {BASE_URL} (user: {TEST_EMAIL})...\n")
 try:
     for name, func in tests:
         if run_test(name, func):

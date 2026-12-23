@@ -28,7 +28,10 @@ async function load() {
           coin.name + " (" + coin.symbol + ")",
           money(coin.last_price),
           toggle,
-          link("Set alert", "set-alert.html?symbol=" + encodeURIComponent(coin.symbol)),
+          [
+            link("Chart", "chart.html?symbol=" + encodeURIComponent(coin.symbol)),
+            link("Set alert", "set-alert.html?symbol=" + encodeURIComponent(coin.symbol)),
+          ],
         ];
       }),
       "No coins.",

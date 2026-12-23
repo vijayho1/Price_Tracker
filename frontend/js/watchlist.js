@@ -9,7 +9,10 @@ async function load() {
           coin.name + " (" + coin.symbol + ")",
           money(coin.last_price),
           new Date(coin.added_at).toLocaleString(),
-          link("Set alert", "set-alert.html?symbol=" + encodeURIComponent(coin.symbol)),
+          [
+            link("Chart", "chart.html?symbol=" + encodeURIComponent(coin.symbol)),
+            link("Set alert", "set-alert.html?symbol=" + encodeURIComponent(coin.symbol)),
+          ],
           button("Remove", async function () {
             await api("DELETE", "/api/watchlist/" + encodeURIComponent(coin.symbol));
             showStatus(coin.symbol + " removed from watchlist.", "success");

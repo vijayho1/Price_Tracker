@@ -36,11 +36,13 @@ Price_Tracker-main/
 │   └── setup.js             # Runs schema.sql (npm run db:setup)
 ├── frontend/
 │   ├── css/
+│   │   ├── chart.css        # Styles for TradingView-style chart & range overlay
 │   │   ├── set-alert.css    # Styles for Set Alerts and tables
 │   │   └── style.css        # Shared, auth & home page styles
 │   ├── js/
 │   │   ├── alerts.js        # Live price polling, symbol search, alert CRUD
 │   │   ├── auth.js          # Login and register form handlers
+│   │   ├── chart.js         # TradingView Lightweight Charts + click/range alerts
 │   │   ├── common.js        # Shared API/DOM helpers & navbar auth state
 │   │   ├── history.js       # Triggered alert history table
 │   │   ├── main.js          # Navbar info dialog handlers (ABOUT / BLOGS)
@@ -49,6 +51,7 @@ Price_Tracker-main/
 │   │   └── watchlist.js     # User's saved watchlist table
 │   ├── asset.html           # Asset page placeholder (currently empty)
 │   ├── bg.png               # Home page background image
+│   ├── chart.html           # Interactive TradingView-style chart & alert page
 │   ├── history.html         # Triggered alert history page
 │   ├── index.html           # Home landing page
 │   ├── login.html           # User login page

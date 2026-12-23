@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Chart</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Slab:wght@700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/set-alert.css" />
+  <link rel="stylesheet" href="css/chart.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="menu-icon" aria-label="Menu">
+      <span></span>
+      <span></span>
+      <span></span>
+    </div>
+
+    <nav class="nav-links">
+      <a href="index.html">HOME</a>
+      <a href="markets.html">MARKETS</a>
+      <a href="chart.html" class="active">CHART</a>
+      <a href="watchlist.html">WATCHLIST</a>
+      <a href="set-alert.html">SET ALERTS</a>
+      <a href="history.html">HISTORY</a>
+      <a href="telegram.html">TELEGRAM</a>
+      <a href="#about" data-info="about">ABOUT</a>
+      <a href="#blogs" data-info="blogs">BLOGS</a>
+      <a href="login.html" id="auth-link">LOGIN</a>
+    </nav>
+  </header>
+
+  <main class="chart-container">
+    <div class="chart-header">
+      <div class="chart-title-group">
+        <select id="symbol-select" class="chart-symbol-select" aria-label="Select coin"></select>
+        <span id="live-price" class="chart-live-price">--</span>
+        <span id="live-meta" class="chart-live-meta">Loading live price...</span>
+      </div>
+      <span id="ohlc-legend" class="chart-live-meta"></span>
+    </div>
+
+    <div class="chart-toolbar">
+      <div class="chart-btn-group" id="range-buttons">
+        <button type="button" class="chart-pill active" data-range="1D">1D</button>
+        <button type="button" class="chart-pill" data-range="1W">1W</button>
+        <button type="button" class="chart-pill" data-range="1M">1M</button>
+        <button type="button" class="chart-pill" data-range="1Y">1Y</button>
+      </div>
+
+      <div class="chart-btn-group">
+        <button type="button" class="chart-pill active" id="mode-click-btn">Click Price</button>
+        <button type="button" class="chart-pill" id="mode-range-btn">Select Price Range</button>
+        <button type="button" class="chart-pill" id="clear-selection-btn" hidden>Clear</button>
+      </div>
+    </div>
+
+    <p class="chart-hint" id="chart-hint">
+      Click any price level on the chart to set an alert, or switch to <strong>Select Price Range</strong> to drag a high/low zone.
+    </p>
+
+    <div class="chart-stage" id="chart-stage">
+      <div id="tv-chart"></div>
+      <div class="range-overlay" id="range-overlay" hidden>
+        <span class="range-tag top" id="range-high-tag"></span>
+        <span class="range-tag bottom" id="range-low-tag"></span>
+      </div>
+    </div>
+
+    <section class="chart-alert-bar" id="chart-alert-bar">
+      <div class="chart-alert-row">
+        <span class="chart-alert-label" id="selection-label">
+          Click on the chart (or drag a price range) to pick your alert price.
+        </span>
+        <span class="chart-alert-delta" id="selection-delta"></span>
+      </div>
+
+      <div class="chart-alert-row" id="alert-controls" hidden>
+        <input
+          type="number"
+          step="any"
+          min="0"
+          id="chart-target-input"
+          class="chart-price-input"
+          aria-label="Alert target price"
+        />
+
+        <button type="button" class="chart-pill chart-dir-btn above active" id="dir-above-btn">ABOVE</button>
+        <button type="button" class="chart-pill chart-dir-btn below" id="dir-below-btn">BELOW</button>
+        <button type="button" class="chart-pill chart-dir-btn both" id="dir-both-btn" hidden>BOTH (Range)</button>
+
+        <button type="button" class="chart-save-btn" id="chart-save-alert-btn">Set Alert</button>
+      </div>
+
+      <p class="form-status" id="form-status"></p>
+    </section>
+
+    <section class="alerts-section">
+      <h3>Active &amp; Saved Alerts for <span id="alerts-symbol-label">BTCUSDT</span> (<span id="alerts-count">0</span>)</h3>
+      <table class="alerts-table">
+        <thead>
+          <tr>
+            <th>Condition</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="rows">
+          <tr><td colspan="3">Log in to view and manage alerts on the chart.</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/chart.js"></script>
+</body>
+</html>
