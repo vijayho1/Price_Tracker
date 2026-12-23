@@ -9,6 +9,8 @@
   "scripts": {
     "start": "node --env-file=.env backend/server.js",
     "start:prod": "node backend/server.js",
+    "start:ts": "node --env-file=.env backend/server.ts",
+    "start:ts:prod": "node backend/server.ts",
     "dev": "node --watch --env-file=.env backend/server.js",
     "db:setup": "node --env-file=.env backend/setup.js",
     "db:setup:prod": "node backend/setup.js",

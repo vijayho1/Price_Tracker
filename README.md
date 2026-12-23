@@ -35,6 +35,7 @@ Price_Tracker-main/
 │   ├── priceChecker.js      # Background loop checking prices & triggering alerts
 │   ├── schema.sql           # Database tables (assets, alerts) and 10 seed coins
 │   ├── server.js            # Express server, static frontend & API routes
+│   ├── server.ts            # Single-file TypeScript equivalent (npm run start:ts)
 │   ├── setup.js             # Runs schema.sql (npm run db:setup)
 │   └── telegram.js          # Optional Telegram Bot API notifications
 ├── frontend/
