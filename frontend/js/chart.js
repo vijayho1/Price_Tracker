@@ -1,4 +1,5 @@
-// TradingView-style live candlestick chart with direct click & price-range alert creation.
+// Binance Spot-style candlestick & volume chart with click and drag-range alerts.
+// Uses real klines & 24h ticker stats from Binance (data-api.binance.vision).
 (function () {
   const state = {
     assets: [],
@@ -9,17 +10,15 @@
     alerts: [],
     lastCandle: null,
     livePrice: null,
-    // Single-price click selection
     selectedPrice: null,
     direction: "CROSSES_ABOVE", // "CROSSES_ABOVE" | "CROSSES_BELOW" | "BOTH"
-    // Drag-selected price range
     isDragging: false,
     dragStartPrice: null,
     rangeHigh: null,
     rangeLow: null,
-    // Lightweight Charts references
     chart: null,
-    series: null,
+    candleSeries: null,
+    volumeSeries: null,
     previewLine: null,
     alertLines: [],
   };
@@ -33,6 +32,14 @@
     return Number(num.toFixed(decimals));
   }
 
+  function formatCompact(num) {
+    if (!Number.isFinite(num)) return "--";
+    if (num >= 1e9) return (num / 1e9).toFixed(2) + "B";
+    if (num >= 1e6) return (num / 1e6).toFixed(2) + "M";
+    if (num >= 1e3) return (num / 1e3).toFixed(2) + "K";
+    return num.toFixed(2);
+  }
+
   function formatDelta(target) {
     if (!state.livePrice || !(target > 0)) return "";
     const pct = ((target - state.livePrice) / state.livePrice) * 100;
@@ -40,64 +47,99 @@
     return `${sign}${pct.toFixed(2)}% vs live price`;
   }
 
-  // ---- Initialize TradingView Lightweight Chart ----
+  function updateLegend(bar, vol) {
+    if (!bar) {
+      el.ohlcLegend.textContent = "Binance Candlestick Chart · Hover for OHLCV";
+      return;
+    }
+    const cls = bar.close >= bar.open ? "up" : "down";
+    el.ohlcLegend.replaceChildren();
+    const parts = [
+      ["Open: ", money(bar.open)],
+      ["  High: ", money(bar.high)],
+      ["  Low: ", money(bar.low)],
+      ["  Close: ", money(bar.close)],
+      ["  Vol: ", formatCompact(Number(vol ?? bar.volume ?? 0))],
+    ];
+    for (const [label, val] of parts) {
+      el.ohlcLegend.append(label);
+      const span = document.createElement("span");
+      span.className = cls;
+      span.textContent = val;
+      el.ohlcLegend.append(span);
+    }
+  }
+
+  // ---- Initialize Binance-styled candlestick + volume chart ----
   function initChart() {
-    el.chart = document.getElementById("tv-chart");
+    el.chart = document.getElementById("binance-chart");
 
     state.chart = LightweightCharts.createChart(el.chart, {
       layout: {
-        background: { color: "#131722" },
-        textColor: "#d1d4dc",
+        background: { color: "#161a1e" },
+        textColor: "#848e9c",
+        attributionLogo: false, // Clean Binance UI without TradingView watermark
       },
       grid: {
-        vertLines: { color: "#1f2633" },
-        horzLines: { color: "#1f2633" },
+        vertLines: { color: "#1f242c" },
+        horzLines: { color: "#1f242c" },
       },
       crosshair: {
         mode: LightweightCharts.CrosshairMode.Normal,
+        vertLine: { color: "#848e9c", labelBackgroundColor: "#2b3139" },
+        horzLine: { color: "#848e9c", labelBackgroundColor: "#2b3139" },
       },
       rightPriceScale: {
-        borderColor: "#2b3245",
+        borderColor: "#2b3139",
+        scaleMargins: { top: 0.08, bottom: 0.24 }, // Room for volume bars underneath
       },
       timeScale: {
-        borderColor: "#2b3245",
+        borderColor: "#2b3139",
         timeVisible: true,
         secondsVisible: false,
       },
     });
 
-    state.series = state.chart.addCandlestickSeries({
-      upColor: "#089981",
-      downColor: "#f23645",
+    // Binance Spot candle colors (#0ecb81 green, #f6465d red)
+    state.candleSeries = state.chart.addCandlestickSeries({
+      upColor: "#0ecb81",
+      downColor: "#f6465d",
       borderVisible: false,
-      wickUpColor: "#089981",
-      wickDownColor: "#f23645",
+      wickUpColor: "#0ecb81",
+      wickDownColor: "#f6465d",
     });
 
-    // Show OHLC values in header as user moves cursor across candles
+    // Volume histogram at bottom (classic Binance Spot style)
+    state.volumeSeries = state.chart.addHistogramSeries({
+      priceFormat: { type: "volume" },
+      priceScaleId: "",
+      lastValueVisible: false,
+      priceLineVisible: false,
+    });
+    state.volumeSeries.priceScale().applyOptions({
+      scaleMargins: { top: 0.8, bottom: 0 },
+    });
+
     state.chart.subscribeCrosshairMove(function (param) {
       if (!param || !param.seriesData) return;
-      const bar = param.seriesData.get(state.series);
-      if (!bar) {
-        el.ohlcLegend.textContent = "";
-        return;
+      const bar = param.seriesData.get(state.candleSeries);
+      const volBar = param.seriesData.get(state.volumeSeries);
+      if (bar) {
+        updateLegend(bar, volBar ? volBar.value : undefined);
+      } else if (state.lastCandle) {
+        updateLegend(state.lastCandle, state.lastCandle.volume);
       }
-      el.ohlcLegend.textContent =
-        `O ${money(bar.open)}  H ${money(bar.high)}  L ${money(bar.low)}  C ${money(bar.close)}`;
     });
 
-    // Click anywhere on the chart to pick a target price
     state.chart.subscribeClick(function (param) {
       if (state.mode !== "click" || !param || !param.point) return;
-      const price = state.series.coordinateToPrice(param.point.y);
+      const price = state.candleSeries.coordinateToPrice(param.point.y);
       if (price === null || !(price > 0)) return;
       pickSinglePrice(roundPrice(price));
     });
 
-    // Keep range overlay aligned if user zooms/scrolls/resizes
     state.chart.timeScale().subscribeVisibleTimeRangeChange(positionRangeOverlay);
 
-    // Resize smoothly with container
     const resizeObserver = new ResizeObserver(function () {
       state.chart.applyOptions({
         width: el.stage.clientWidth,
@@ -110,7 +152,7 @@
     setupRangeDragHandlers();
   }
 
-  // ---- Selection modes (Click vs Drag Price Range) ----
+  // ---- Selection modes (Click Price vs Drag Price Range) ----
   function setMode(nextMode) {
     state.mode = nextMode;
     const isRange = nextMode === "range";
@@ -119,7 +161,6 @@
     el.modeRangeBtn.classList.toggle("range-active", isRange);
     el.stage.classList.toggle("range-mode", isRange);
 
-    // Disable chart drag-panning only while dragging a range
     state.chart.applyOptions({
       handleScroll: {
         mouseWheel: true,
@@ -135,13 +176,13 @@
     });
 
     el.hint.textContent = isRange
-      ? "Drag vertically across the chart to highlight a price range, then choose ABOVE, BELOW, or BOTH."
-      : "Click any price level on the chart to set an alert, or switch to Select Price Range to drag a high/low zone.";
+      ? "Drag vertically to highlight a price range, then choose ABOVE, BELOW, or BOTH."
+      : "Click any price level to set an alert, or switch to Select Price Range to drag a high/low zone.";
   }
 
   function clearPreviewLine() {
     if (state.previewLine) {
-      state.series.removePriceLine(state.previewLine);
+      state.candleSeries.removePriceLine(state.previewLine);
       state.previewLine = null;
     }
   }
@@ -159,7 +200,7 @@
     el.dirBothBtn.hidden = true;
     el.targetInput.hidden = false;
     el.alertBar.classList.remove("highlight");
-    el.selectionLabel.textContent = "Click on the chart (or drag a price range) to pick your alert price.";
+    el.selectionLabel.textContent = "Click on the Binance chart (or drag a price range) to pick your alert price.";
     el.selectionDelta.textContent = "";
     showStatus("", "");
   }
@@ -186,7 +227,7 @@
     if (!state.previewLine || !state.selectedPrice) return;
     const isAbove = state.direction === "CROSSES_ABOVE";
     state.previewLine.applyOptions({
-      color: isAbove ? "#089981" : "#f23645",
+      color: isAbove ? "#0ecb81" : "#f6465d",
       title: `${isAbove ? "ABOVE" : "BELOW"} ${money(state.selectedPrice)}`,
       price: state.selectedPrice,
     });
@@ -207,14 +248,13 @@
     el.selectionLabel.textContent = `Selected target for ${state.symbol}:`;
     el.selectionDelta.textContent = formatDelta(price);
 
-    // Smart default: ABOVE if clicked above current price, BELOW otherwise
     const suggested = state.livePrice && price < state.livePrice ? "CROSSES_BELOW" : "CROSSES_ABOVE";
     setDirection(suggested);
 
     clearPreviewLine();
-    state.previewLine = state.series.createPriceLine({
+    state.previewLine = state.candleSeries.createPriceLine({
       price: price,
-      color: suggested === "CROSSES_ABOVE" ? "#089981" : "#f23645",
+      color: suggested === "CROSSES_ABOVE" ? "#0ecb81" : "#f6465d",
       lineWidth: 2,
       lineStyle: LightweightCharts.LineStyle.Dashed,
       axisLabelVisible: true,
@@ -230,8 +270,8 @@
       return;
     }
 
-    const yHigh = state.series.priceToCoordinate(state.rangeHigh);
-    const yLow = state.series.priceToCoordinate(state.rangeLow);
+    const yHigh = state.candleSeries.priceToCoordinate(state.rangeHigh);
+    const yLow = state.candleSeries.priceToCoordinate(state.rangeLow);
     if (yHigh === null || yLow === null) {
       el.rangeOverlay.hidden = true;
       return;
@@ -251,7 +291,6 @@
     const low = roundPrice(Math.min(p1, p2));
     if (!(high > 0) || !(low > 0)) return;
 
-    // Tiny accidental click in range mode -> treat as single price
     if (Math.abs(high - low) / high < 0.0002) {
       pickSinglePrice(high);
       return;
@@ -282,7 +321,7 @@
 
     el.stage.addEventListener("mousedown", function (event) {
       if (state.mode !== "range" || event.button !== 0) return;
-      const price = state.series.coordinateToPrice(getY(event));
+      const price = state.candleSeries.coordinateToPrice(getY(event));
       if (price === null || !(price > 0)) return;
 
       state.isDragging = true;
@@ -294,7 +333,7 @@
 
     window.addEventListener("mousemove", function (event) {
       if (!state.isDragging) return;
-      const price = state.series.coordinateToPrice(getY(event));
+      const price = state.candleSeries.coordinateToPrice(getY(event));
       if (price === null || !(price > 0)) return;
 
       state.rangeHigh = roundPrice(Math.max(state.dragStartPrice, price));
@@ -305,7 +344,7 @@
     window.addEventListener("mouseup", function (event) {
       if (!state.isDragging) return;
       state.isDragging = false;
-      const endPrice = state.series.coordinateToPrice(getY(event));
+      const endPrice = state.candleSeries.coordinateToPrice(getY(event));
       if (endPrice === null || !(endPrice > 0)) {
         positionRangeOverlay();
         return;
@@ -314,10 +353,10 @@
     });
   }
 
-  // ---- Draw permanent price lines for saved alerts on this coin ----
+  // ---- Permanent price lines for active alerts on this coin ----
   function renderAlertLines() {
     for (const line of state.alertLines) {
-      state.series.removePriceLine(line);
+      state.candleSeries.removePriceLine(line);
     }
     state.alertLines = [];
 
@@ -326,9 +365,9 @@
       const isUp =
         alert.condition_type === "CROSSES_ABOVE" ||
         (alert.condition_type === "PERCENT_CHANGE" && Number(alert.percent_change) > 0);
-      const line = state.series.createPriceLine({
+      const line = state.candleSeries.createPriceLine({
         price: Number(alert.target_price),
-        color: isUp ? "#26a69a" : "#ef5350",
+        color: isUp ? "#0ecb81" : "#f6465d",
         lineWidth: 1,
         lineStyle: LightweightCharts.LineStyle.Solid,
         axisLabelVisible: true,
@@ -385,7 +424,7 @@
     );
   }
 
-  // ---- Save alert(s) directly from chart selection ----
+  // ---- Save alert(s) to the same backend /api/alerts route ----
   async function saveChartAlert() {
     if (!state.loggedIn) {
       location.href = "login.html";
@@ -397,18 +436,10 @@
       const payloads = [];
       if (state.rangeHigh !== null && state.rangeLow !== null) {
         if (state.direction === "CROSSES_ABOVE" || state.direction === "BOTH") {
-          payloads.push({
-            symbol: state.symbol,
-            conditionType: "CROSSES_ABOVE",
-            targetPrice: state.rangeHigh,
-          });
+          payloads.push({ symbol: state.symbol, conditionType: "CROSSES_ABOVE", targetPrice: state.rangeHigh });
         }
         if (state.direction === "CROSSES_BELOW" || state.direction === "BOTH") {
-          payloads.push({
-            symbol: state.symbol,
-            conditionType: "CROSSES_BELOW",
-            targetPrice: state.rangeLow,
-          });
+          payloads.push({ symbol: state.symbol, conditionType: "CROSSES_BELOW", targetPrice: state.rangeLow });
         }
       } else {
         const targetPrice = Number(el.targetInput.value);
@@ -445,33 +476,54 @@
     state.assets = coins;
     el.symbolSelect.replaceChildren();
     for (const coin of coins) {
-      const opt = new Option(`${coin.name} (${coin.symbol})`, coin.symbol);
-      el.symbolSelect.appendChild(opt);
+      el.symbolSelect.appendChild(new Option(`${coin.symbol.replace("USDT", "/USDT")} · ${coin.name}`, coin.symbol));
     }
 
     const fromUrl = (new URLSearchParams(location.search).get("symbol") || "").toUpperCase();
-    if (fromUrl && coins.some((c) => c.symbol === fromUrl)) {
-      state.symbol = fromUrl;
-    } else if (coins.length > 0) {
-      state.symbol = coins[0].symbol;
-    }
+    state.symbol = fromUrl && coins.some((c) => c.symbol === fromUrl) ? fromUrl : coins[0].symbol;
     el.symbolSelect.value = state.symbol;
   }
 
+  async function loadStats() {
+    try {
+      const s = await fetch(`/api/assets/${encodeURIComponent(state.symbol)}/stats`).then((r) =>
+        r.ok ? r.json() : null
+      );
+      if (!s) return;
+
+      const isUp = s.priceChangePercent >= 0;
+      const sign = isUp ? "+" : "";
+      el.statChange.textContent = `${sign}${s.priceChangePercent.toFixed(2)}%`;
+      el.statChange.className = `binance-stat-val ${isUp ? "up" : "down"}`;
+      el.statHigh.textContent = money(s.highPrice);
+      el.statLow.textContent = money(s.lowPrice);
+      el.statVol.textContent = formatCompact(s.quoteVolume);
+      el.livePrice.classList.toggle("down", !isUp);
+    } catch {}
+  }
+
   async function loadCandles() {
-    el.liveMeta.textContent = "Loading chart...";
+    el.liveMeta.textContent = "Binance Spot · Loading...";
     try {
       const candles = await api(
         "GET",
         `/api/assets/${encodeURIComponent(state.symbol)}/chart?range=${encodeURIComponent(state.range)}`
       );
-      state.series.setData(candles);
+      state.candleSeries.setData(candles);
+      state.volumeSeries.setData(
+        candles.map((c) => ({
+          time: c.time,
+          value: Number(c.volume || 0),
+          color: c.close >= c.open ? "rgba(14, 203, 129, 0.45)" : "rgba(246, 70, 93, 0.45)",
+        }))
+      );
       state.lastCandle = candles.length > 0 ? Object.assign({}, candles[candles.length - 1]) : null;
+      if (state.lastCandle) updateLegend(state.lastCandle, state.lastCandle.volume);
       state.chart.timeScale().fitContent();
       positionRangeOverlay();
-      await loadLivePrice();
+      await Promise.all([loadLivePrice(), loadStats()]);
     } catch (err) {
-      el.liveMeta.textContent = "Could not load chart data.";
+      el.liveMeta.textContent = "Could not load Binance chart.";
       showStatus(err.message, "error");
     }
   }
@@ -487,15 +539,14 @@
       state.livePrice = price;
       el.livePrice.textContent = money(price);
       el.liveMeta.textContent = asset.last_price_at
-        ? `Live · Updated ${new Date(asset.last_price_at).toLocaleTimeString()}`
-        : "Live";
+        ? `Binance Spot · ${new Date(asset.last_price_at).toLocaleTimeString()}`
+        : "Binance Spot · Live";
 
-      // Tick the latest candle on the chart in real time
       if (state.lastCandle) {
         state.lastCandle.close = price;
         state.lastCandle.high = Math.max(state.lastCandle.high, price);
         state.lastCandle.low = Math.min(state.lastCandle.low, price);
-        state.series.update(state.lastCandle);
+        state.candleSeries.update(state.lastCandle);
       }
 
       if (state.selectedPrice) {
@@ -521,11 +572,14 @@
     } catch {}
   }
 
-  // ---- Wire up page events ----
   document.addEventListener("DOMContentLoaded", async function () {
     el.symbolSelect = document.getElementById("symbol-select");
     el.livePrice = document.getElementById("live-price");
     el.liveMeta = document.getElementById("live-meta");
+    el.statChange = document.getElementById("stat-change");
+    el.statHigh = document.getElementById("stat-high");
+    el.statLow = document.getElementById("stat-low");
+    el.statVol = document.getElementById("stat-vol");
     el.ohlcLegend = document.getElementById("ohlc-legend");
     el.hint = document.getElementById("chart-hint");
     el.stage = document.getElementById("chart-stage");
@@ -593,6 +647,7 @@
     await loadAlerts();
 
     setInterval(loadLivePrice, 3000);
+    setInterval(loadStats, 10000);
     setInterval(loadAlerts, 5000);
   });
 })();

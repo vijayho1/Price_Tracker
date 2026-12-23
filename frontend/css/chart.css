@@ -1,104 +1,197 @@
+/* Binance Spot-style chart layout */
 .chart-container {
   max-width: 1280px;
   margin: 0 auto;
   padding: 20px 56px 80px;
 }
 
-.chart-header {
+.binance-shell {
+  background-color: #161a1e;
+  border: 1.5px solid #1a1a1a;
+  color: #eaecef;
+  overflow: hidden;
+}
+
+/* Top Binance ticker header bar */
+.binance-ticker-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-
-.chart-title-group {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 14px;
+  gap: 24px;
+  padding: 12px 18px;
+  background-color: #181a20;
+  border-bottom: 1px solid #2b3139;
 }
 
 .chart-symbol-select {
-  padding: 10px 18px;
-  border: 1.5px solid #1a1a1a;
-  border-radius: 999px;
-  background-color: #f7f5f2;
-  font-family: "Roboto Slab", Georgia, serif;
-  font-size: 20px;
+  padding: 6px 14px;
+  border: 1px solid #474d57;
+  border-radius: 6px;
+  background-color: #1e2329;
+  font-family: "Inter", Arial, sans-serif;
+  font-size: 16px;
   font-weight: 700;
-  color: #1a1a1a;
+  color: #eaecef;
   cursor: pointer;
 }
 
+.chart-symbol-select:focus {
+  outline: none;
+  border-color: #f0b90b;
+}
+
+.binance-price-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .chart-live-price {
-  font-size: 28px;
+  font-size: 20px;
   font-weight: 700;
+  color: #0ecb81;
   font-variant-numeric: tabular-nums;
 }
 
-.chart-live-meta {
-  font-size: 12px;
-  color: #555;
+.chart-live-price.down {
+  color: #f6465d;
 }
 
+.chart-live-meta {
+  font-size: 11px;
+  color: #848e9c;
+  font-variant-numeric: tabular-nums;
+}
+
+.binance-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+  margin-left: auto;
+}
+
+.binance-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.binance-stat-label {
+  font-size: 11px;
+  color: #848e9c;
+}
+
+.binance-stat-val {
+  font-size: 12px;
+  font-weight: 600;
+  color: #eaecef;
+  font-variant-numeric: tabular-nums;
+}
+
+.binance-stat-val.up {
+  color: #0ecb81;
+}
+
+.binance-stat-val.down {
+  color: #f6465d;
+}
+
+/* Binance timeframe & tool bar */
 .chart-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 10px;
+  padding: 8px 18px;
+  background-color: #161a1e;
+  border-bottom: 1px solid #2b3139;
 }
 
 .chart-btn-group {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+}
+
+.binance-tab {
+  padding: 4px 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: #848e9c;
+  cursor: pointer;
+}
+
+.binance-tab:hover {
+  color: #eaecef;
+  background-color: #2b3139;
+}
+
+.binance-tab.active {
+  color: #f0b90b;
+  background-color: rgba(240, 185, 11, 0.14);
 }
 
 .chart-pill {
-  padding: 8px 16px;
-  border: 1.5px solid #1a1a1a;
-  border-radius: 999px;
-  background: transparent;
+  padding: 5px 12px;
+  border: 1px solid #474d57;
+  border-radius: 4px;
+  background: #1e2329;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
-  color: #1a1a1a;
+  color: #eaecef;
   cursor: pointer;
 }
 
 .chart-pill:hover {
-  background-color: #e4dfd8;
+  border-color: #f0b90b;
+  color: #f0b90b;
 }
 
 .chart-pill.active {
-  background-color: #1a1a1a;
-  color: #f1eeea;
+  background-color: #f0b90b;
+  border-color: #f0b90b;
+  color: #181a20;
 }
 
 .chart-pill.range-active {
-  background-color: #2962ff;
-  border-color: #2962ff;
-  color: #ffffff;
+  background-color: #f0b90b;
+  border-color: #f0b90b;
+  color: #181a20;
 }
 
-.chart-hint {
-  font-size: 13px;
-  color: #444;
-  margin-bottom: 10px;
+/* OHLCV legend strip inside chart */
+.binance-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 18px 2px;
+  font-size: 11px;
+  color: #848e9c;
+  background-color: #161a1e;
+  font-variant-numeric: tabular-nums;
 }
 
-/* TradingView-style dark canvas */
+.binance-legend .up {
+  color: #0ecb81;
+}
+
+.binance-legend .down {
+  color: #f6465d;
+}
+
 .chart-stage {
   position: relative;
   width: 100%;
   height: 460px;
-  background-color: #131722;
-  border: 1.5px solid #1a1a1a;
+  background-color: #161a1e;
   overflow: hidden;
   user-select: none;
 }
@@ -107,19 +200,19 @@
   cursor: crosshair;
 }
 
-#tv-chart {
+#binance-chart {
   width: 100%;
   height: 100%;
 }
 
-/* Drag-selected price range band */
+/* Drag-selected price range band (Binance yellow) */
 .range-overlay {
   position: absolute;
   left: 0;
   right: 0;
-  background: rgba(41, 98, 255, 0.18);
-  border-top: 2px dashed #5b8cff;
-  border-bottom: 2px dashed #5b8cff;
+  background: rgba(240, 185, 11, 0.14);
+  border-top: 2px dashed #f0b90b;
+  border-bottom: 2px dashed #f0b90b;
   pointer-events: none;
   z-index: 5;
 }
@@ -128,11 +221,11 @@
   position: absolute;
   left: 10px;
   padding: 2px 8px;
-  border-radius: 4px;
-  background-color: #2962ff;
-  color: #ffffff;
+  border-radius: 3px;
+  background-color: #f0b90b;
+  color: #181a20;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
@@ -156,15 +249,15 @@
 }
 
 .chart-alert-bar.highlight {
-  border-color: #2962ff;
-  box-shadow: 0 0 0 2px rgba(41, 98, 255, 0.15);
+  border-color: #f0b90b;
+  box-shadow: 0 0 0 2px rgba(240, 185, 11, 0.25);
 }
 
 .chart-alert-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .chart-alert-label {
@@ -189,6 +282,36 @@
   font-variant-numeric: tabular-nums;
 }
 
+.chart-dir-btn {
+  padding: 8px 16px;
+  border: 1.5px solid #1a1a1a;
+  border-radius: 999px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1a1a1a;
+  cursor: pointer;
+}
+
+.chart-dir-btn.above.active {
+  background-color: #0ecb81;
+  border-color: #0ecb81;
+  color: #181a20;
+}
+
+.chart-dir-btn.below.active {
+  background-color: #f6465d;
+  border-color: #f6465d;
+  color: #ffffff;
+}
+
+.chart-dir-btn.both.active {
+  background-color: #f0b90b;
+  border-color: #f0b90b;
+  color: #181a20;
+}
+
 .chart-save-btn {
   padding: 8px 22px;
   border: 1.5px solid #1a1a1a;
@@ -210,27 +333,13 @@
   cursor: not-allowed;
 }
 
-.chart-dir-btn.above.active {
-  background-color: #089981;
-  border-color: #089981;
-  color: #ffffff;
-}
-
-.chart-dir-btn.below.active {
-  background-color: #f23645;
-  border-color: #f23645;
-  color: #ffffff;
-}
-
-.chart-dir-btn.both.active {
-  background-color: #2962ff;
-  border-color: #2962ff;
-  color: #ffffff;
-}
-
 @media (max-width: 768px) {
   .chart-container {
     padding: 16px 16px 60px;
+  }
+
+  .binance-stats {
+    margin-left: 0;
   }
 
   .chart-stage {

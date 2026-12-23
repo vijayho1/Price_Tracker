@@ -45,8 +45,13 @@ const COINS: Record<string, string> = {
   TRXUSDT: "TRON",
 };
 
-// Chart timeframes for /api/assets/:symbol/chart
+// Chart timeframes for /api/assets/:symbol/chart (Binance Spot intervals)
 const CHART_RANGES: Record<string, { interval: string; limit: number }> = {
+  "1m": { interval: "1m", limit: 120 },
+  "5m": { interval: "5m", limit: 120 },
+  "15m": { interval: "15m", limit: 120 },
+  "1H": { interval: "1h", limit: 120 },
+  "4H": { interval: "4h", limit: 120 },
   "1D": { interval: "15m", limit: 96 },
   "1W": { interval: "1h", limit: 168 },
   "1M": { interval: "4h", limit: 180 },
@@ -64,7 +69,7 @@ type AlertStatus = "ACTIVE" | "TRIGGERED" | "INACTIVE";
 type NotificationStatus = "PENDING" | "SENT" | "FAILED" | "ABANDONED";
 
 type BinanceTicker = { symbol: string; price: string };
-type Candle = { time: number; open: number; high: number; low: number; close: number };
+type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number };
 
 type UserRow = {
   user_id: number;
@@ -243,7 +248,24 @@ async function fetchChart(symbol: string, range: string): Promise<Candle[]> {
     high: Number(row[2]),
     low: Number(row[3]),
     close: Number(row[4]),
+    volume: Number(row[5]),
   }));
+}
+
+async function fetch24hStats(symbol: string): Promise<Record<string, number>> {
+  const response = await fetch(`${BINANCE_URL}/api/v3/ticker/24hr?symbol=${symbol}`);
+  if (!response.ok) throw new Error(`Binance returned HTTP ${response.status}`);
+
+  const d = (await response.json()) as Record<string, string>;
+  return {
+    lastPrice: Number(d.lastPrice),
+    priceChange: Number(d.priceChange),
+    priceChangePercent: Number(d.priceChangePercent),
+    highPrice: Number(d.highPrice),
+    lowPrice: Number(d.lowPrice),
+    volume: Number(d.volume),
+    quoteVolume: Number(d.quoteVolume),
+  };
 }
 
 
@@ -687,9 +709,10 @@ app.get("/api/assets/:symbol", async function (req: any, res: any) {
 
 app.get("/api/assets/:symbol/chart", async function (req: any, res: any) {
   const symbol = String(req.params.symbol || "").toUpperCase();
-  const range = String(req.query.range || "1D").toUpperCase();
+  const rawRange = String(req.query.range || "1D");
+  const range = CHART_RANGES[rawRange] ? rawRange : rawRange.toUpperCase();
   if (!CHART_RANGES[range]) {
-    return res.status(400).json({ error: "range must be 1D, 1W, 1M or 1Y" });
+    return res.status(400).json({ error: "Invalid range. Use 1m, 5m, 15m, 1H, 4H, 1D, 1W, 1M or 1Y" });
   }
 
   try {
@@ -697,6 +720,20 @@ app.get("/api/assets/:symbol/chart", async function (req: any, res: any) {
   } catch (err) {
     console.log(`Chart error: ${errorMessage(err)}`);
     res.status(502).json({ error: "Could not load chart from Binance" });
+  }
+});
+
+app.get("/api/assets/:symbol/stats", async function (req: any, res: any) {
+  const symbol = String(req.params.symbol || "").toUpperCase();
+  if (!COINS[symbol]) {
+    return res.status(404).json({ error: `Coin not found: ${symbol}` });
+  }
+
+  try {
+    res.json(await fetch24hStats(symbol));
+  } catch (err) {
+    console.log(`24h stats error: ${errorMessage(err)}`);
+    res.status(502).json({ error: "Could not load 24h stats from Binance" });
   }
 });
 
