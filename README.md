@@ -30,14 +30,10 @@ The server checks prices every few seconds in the background. When an alert's ta
 ```text
 Price_Tracker-main/
 ├── backend/
-│   ├── binance.js           # Fetches live prices and chart data from Binance
-│   ├── db.js                # MySQL connection pool
-│   ├── priceChecker.js      # Background loop checking prices & triggering alerts
-│   ├── schema.sql           # Database tables (assets, alerts) and 10 seed coins
-│   ├── server.js            # Express server, static frontend & API routes
-│   ├── server.ts            # Single-file TypeScript equivalent (npm run start:ts)
-│   ├── setup.js             # Runs schema.sql (npm run db:setup)
-│   └── telegram.js          # Optional Telegram Bot API notifications
+│   ├── db.js                # Shared MySQL connection pool (local + Aiven SSL)
+│   ├── schema.sql           # Database tables (8 tables) and 10 seed coins
+│   ├── server.ts            # Single-file TypeScript server (API, checker, Telegram)
+│   └── setup.js             # Runs schema.sql (npm run db:setup)
 ├── frontend/
 │   ├── css/
 │   │   ├── set-alert.css    # Styles for Set Alerts and tables
@@ -80,7 +76,7 @@ Price_Tracker-main/
 
 ### Prerequisites
 
-- **Node.js 20+** (uses `--env-file` and built-in `fetch`)
+- **Node.js 22.18+ / 24+** (runs `backend/server.ts` directly with `--env-file` and built-in `fetch`)
 - **MySQL** running (for example, WAMP Server)
 - **Internet access** (to fetch live prices from Binance's public API)
 - **Python 3.10+ & Google Chrome** (only required for running Selenium tests)
